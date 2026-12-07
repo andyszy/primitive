@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Lightspeed Helper",
+  "version": "0.1.0",
+  "description": "Lets the Lightspeed launcher on this Mac see and switch your Chrome tabs.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu0wf7TkbkozXhB7FUElbF/qIo+sqc1OLPy5rVR4xNnOYKMwfUExL+RfhdLwkQS6YYk+G3DxKq6w8nM1buMs3lTwvxsf8SAd2uZoywKkPXHqysZo/X4i8d5fBeIbym9tTE7+aX/uBtZx1xXJMPC5C6+TnzluA8OIYMtpz9kYDsPV06z5U/oFhsM/injN5b+vkSdTV/bcFoshX0ai5nzVEvPG/9mnW0M5o+R+s4j8cvaaSTYEIeIhHOV5Bhptxrc5MxtEjzs9Yc99DqbugLsaDaVuW2VFYrheL1S4WgR4lIH/CHG1fQpBTZWJNrjg28Mrucs/qz/mWSDzq7UApxG2kTwIDAQAB",
+  "minimum_chrome_version": "121",
+  "permissions": [
+    "tabs",
+    "nativeMessaging",
+    "history",
+    "bookmarks",
+    "favicon",
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "incognito": "spanning"
+}

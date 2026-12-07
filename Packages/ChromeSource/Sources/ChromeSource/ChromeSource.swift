@@ -1,0 +1,425 @@
+import AppKit
+import ChromeWire
+import Foundation
+import LightspeedCore
+
+public enum ChromeSourceError: Error, Sendable, Equatable {
+    case notConnected
+    case chromeNotRunning
+    case timedOut
+    case extensionError(String)
+    case appleScript(Int)
+}
+
+public struct ChromeSourceConfiguration: Sendable {
+    public var socketPath: String
+    /// Read tabs with AppleScript while no extension is connected (only on `refreshNow()`).
+    public var appleScriptFallback: Bool
+    /// How long to wait for the extension to answer a command.
+    public var commandTimeout: Duration
+
+    public init(socketPath: String, appleScriptFallback: Bool = true, commandTimeout: Duration = .seconds(3)) {
+        self.socketPath = socketPath
+        self.appleScriptFallback = appleScriptFallback
+        self.commandTimeout = commandTimeout
+    }
+
+    public static func standard() -> ChromeSourceConfiguration {
+        ChromeSourceConfiguration(socketPath: UnixSocket.defaultPath())
+    }
+}
+
+/// A connected Chrome profile, for settings and diagnostics.
+public struct ChromeProfileInfo: Sendable, Equatable {
+    public var id: String
+    public var label: String
+    public var tabCount: Int
+    public var historyCount: Int
+    public var bookmarkCount: Int
+    public var extensionVersion: String?
+}
+
+/// Counts and timings, for diagnostics. Holds no titles or URLs.
+public struct ChromeSourceDiagnostics: Sendable, Equatable {
+    public var connections = 0
+    public var connectedProfiles = 0
+    public var tabs = 0
+    public var history = 0
+    public var bookmarks = 0
+    public var appleScriptTabs = 0
+    public var messagesReceived = 0
+    public var bytesReceived = 0
+    public var decodeFailures = 0
+    public var snapshotsPublished = 0
+    /// From `start()` to the first tab snapshot from any extension.
+    public var millisToFirstTabSnapshot: Double?
+    public var lastAppleScriptMillis: Double?
+    public var appleScriptError: String?
+    public var listenError: String?
+    public init() {}
+}
+
+/// Open Chrome tabs, history and bookmarks.
+///
+/// The Lightspeed Helper extension pushes each profile's state through the native messaging
+/// host to a Unix socket this source listens on, so the tab list is in memory before the
+/// launcher opens. While no extension is connected, `refreshNow()` reads tabs with AppleScript.
+public final class ChromeSource: Source {
+    public let id: SourceID = .chrome
+    public let displayName = "Chrome"
+    public let snapshots: AsyncStream<[Item]>
+
+    private let engine: Engine
+    private let shared = SharedBox()
+
+    struct Shared {
+        var favicons: [ItemID: URL] = [:]
+        var profiles: [ChromeProfileInfo] = []
+    }
+
+    /// State the app reads synchronously (favicons, connected profiles).
+    final class SharedBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = Shared()
+        func withLock<T>(_ body: (inout Shared) -> T) -> T {
+            lock.lock()
+            defer { lock.unlock() }
+            return body(&value)
+        }
+    }
+
+    public convenience init() {
+        self.init(configuration: .standard())
+    }
+
+    public init(configuration: ChromeSourceConfiguration) {
+        let (stream, continuation) = AsyncStream<[Item]>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let shared = self.shared
+        self.snapshots = stream
+        self.engine = Engine(configuration: configuration, continuation: continuation) { favicons, profiles in
+            shared.withLock {
+                $0.favicons = favicons
+                $0.profiles = profiles
+            }
+        }
+    }
+
+    public func start() async { await engine.start() }
+    public func stop() async { await engine.stop() }
+
+    public func diagnostics() async -> ChromeSourceDiagnostics { await engine.diagnostics }
+
+    /// True while at least one extension is connected.
+    public var isConnected: Bool { shared.withLock { !$0.profiles.isEmpty } }
+
+    /// Connected profiles, most recently focused first.
+    public var connectedProfiles: [ChromeProfileInfo] { shared.withLock { $0.profiles } }
+
+    /// The tab's own favicon URL as Chrome reported it (may be a data: or chrome:// URL).
+    public func faviconURL(for item: Item) -> URL? { shared.withLock { $0.favicons[item.id] } }
+
+    /// The tab you're looking at in Chrome, from pushed state (no round trip). Falls back to
+    /// AppleScript only when no extension is connected.
+    public func currentTab() async -> (title: String, url: URL)? { await engine.currentTab() }
+
+    /// Loads a URL in the current tab of the most recently focused profile.
+    public func navigateCurrentTab(to url: URL) async throws { try await engine.navigateCurrentTab(to: url) }
+
+    /// Opens a URL in a new tab of the most recently focused profile.
+    public func openTab(_ url: URL, active: Bool = true) async throws { try await engine.openTab(url, active: active) }
+
+    /// Closes an open tab.
+    public func closeTab(_ item: Item) async throws { try await engine.closeTab(item) }
+
+    /// Reads tabs with AppleScript if no extension is connected. Call when the launcher is shown,
+    /// from a Task you don't wait on: the first run can sit behind macOS's Automation prompt.
+    /// Calls made while one is running return at once.
+    public func refreshNow() async { await engine.refreshAppleScript() }
+
+    public func supportedActions(for item: Item) -> [ActionKind] {
+        guard item.kind == .tab, case .extensionTab? = ChromeItemMapper.ref(forKey: item.id.key) else {
+            return [.activate]
+        }
+        return [.activate, .openStandalone, .revealInNativeNav]
+    }
+
+    public func perform(_ action: ActionKind, on item: Item) async throws {
+        guard item.id.source == id else { throw SourceError.itemNotFound(item.id) }
+        do {
+            try await engine.perform(action, on: item)
+        } catch let e as ChromeSourceError {
+            throw SourceError.failed(Self.describe(e))
+        }
+    }
+
+    static func describe(_ e: ChromeSourceError) -> String {
+        switch e {
+        case .notConnected: "The Lightspeed Helper extension isn't connected."
+        case .chromeNotRunning: "Chrome isn't running."
+        case .timedOut: "Chrome didn't answer in time."
+        case .extensionError(let s): "Chrome said: \(s)"
+        case .appleScript(let n): "AppleScript error \(n). Check Lightspeed under Privacy & Security > Automation."
+        }
+    }
+
+    /// Brings Chrome to the front.
+    @MainActor static func activateChrome() {
+        NSRunningApplication.runningApplications(withBundleIdentifier: ChromeItemMapper.bundleID).first?.activate()
+    }
+
+    // MARK: - Engine
+
+    actor Engine {
+        private let configuration: ChromeSourceConfiguration
+        private let continuation: AsyncStream<[Item]>.Continuation
+        private let onPublish: @Sendable ([ItemID: URL], [ChromeProfileInfo]) -> Void
+        private var server: ChromeServer?
+        private var eventTask: Task<Void, Never>?
+        private var state = ChromeState()
+        private var appleScriptTabs: [AppleScriptTab] = []
+        private var pending: [String: (connection: Int, continuation: CheckedContinuation<ChromeReply, Error>)] = [:]
+        private var lastPublished: [Item]?
+        private var startedAt: ContinuousClock.Instant?
+        private let clock = ContinuousClock()
+        private(set) var diagnostics = ChromeSourceDiagnostics()
+
+        init(
+            configuration: ChromeSourceConfiguration, continuation: AsyncStream<[Item]>.Continuation,
+            onPublish: @escaping @Sendable ([ItemID: URL], [ChromeProfileInfo]) -> Void
+        ) {
+            self.configuration = configuration
+            self.continuation = continuation
+            self.onPublish = onPublish
+        }
+
+        func start() {
+            guard server == nil else { return }
+            startedAt = clock.now
+            let server = ChromeServer(path: configuration.socketPath)
+            do {
+                try server.start()
+                diagnostics.listenError = nil
+            } catch {
+                diagnostics.listenError = String(describing: error)
+            }
+            self.server = server
+            eventTask = Task { [weak self] in
+                for await event in server.events { await self?.handle(event) }
+            }
+            publish(force: true)
+        }
+
+        func stop() {
+            server?.stop()
+            server = nil
+            eventTask?.cancel()
+            eventTask = nil
+            for (_, p) in pending { p.continuation.resume(throwing: ChromeSourceError.notConnected) }
+            pending = [:]
+            state = ChromeState()
+        }
+
+        private func handle(_ event: ChromeServer.Event) {
+            switch event {
+            case .connected:
+                diagnostics.connections = server?.connectionCount ?? 0
+            case .closed(let c):
+                diagnostics.connections = server?.connectionCount ?? 0
+                for (id, p) in pending where p.connection == c {
+                    pending[id] = nil
+                    p.continuation.resume(throwing: ChromeSourceError.notConnected)
+                }
+                if state.disconnect(c) { publish() }
+            case .message(let c, let data):
+                diagnostics.messagesReceived += 1
+                diagnostics.bytesReceived += data.count
+                guard let message = try? ChromeInbound.decode(data) else {
+                    diagnostics.decodeFailures += 1
+                    return
+                }
+                if case .reply(let r) = message {
+                    pending.removeValue(forKey: r.id)?.continuation.resume(returning: r)
+                    return
+                }
+                if case .tabs = message, diagnostics.millisToFirstTabSnapshot == nil, let s = startedAt {
+                    diagnostics.millisToFirstTabSnapshot = Self.millis(clock.now - s)
+                }
+                if state.apply(message, connection: c) {
+                    if !state.connectedProfiles.isEmpty { appleScriptTabs = [] }
+                    publish()
+                }
+            }
+        }
+
+        private func publish(force: Bool = false) {
+            let items = ChromeItemMapper.items(from: state, appleScriptTabs: appleScriptTabs)
+            let connected = state.connectedProfiles
+            diagnostics.connectedProfiles = connected.count
+            diagnostics.tabs = items.count { $0.kind == .tab }
+            diagnostics.history = items.count { $0.kind == .history }
+            diagnostics.bookmarks = items.count { $0.kind == .bookmark }
+            diagnostics.appleScriptTabs = connected.isEmpty ? appleScriptTabs.count : 0
+
+            var favicons: [ItemID: URL] = [:]
+            for p in connected {
+                for t in p.tabs?.tabs ?? [] {
+                    if let s = t.favIconUrl, let u = URL(string: s) {
+                        favicons[ItemID(source: .chrome, key: "\(p.id):\(t.tabId)")] = u
+                    }
+                }
+            }
+            let infos = connected.map {
+                ChromeProfileInfo(
+                    id: $0.id, label: $0.label, tabCount: $0.tabs?.tabs.count ?? 0, historyCount: $0.history.count,
+                    bookmarkCount: $0.bookmarks.count, extensionVersion: $0.extensionVersion)
+            }
+            onPublish(favicons, infos)
+
+            guard force || items != lastPublished else { return }
+            lastPublished = items
+            diagnostics.snapshotsPublished += 1
+            continuation.yield(items)
+        }
+
+        // MARK: Commands
+
+        private func send(_ command: ChromeCommand, connection: Int) async throws -> ChromeReply {
+            guard let server else { throw ChromeSourceError.notConnected }
+            let id = UUID().uuidString
+            let timeout = configuration.commandTimeout
+            let reply: ChromeReply = try await withCheckedThrowingContinuation { c in
+                pending[id] = (connection, c)
+                guard server.send(command.encoded(id: id), to: connection) else {
+                    pending[id] = nil
+                    c.resume(throwing: ChromeSourceError.notConnected)
+                    return
+                }
+                Task { [weak self] in
+                    try? await Task.sleep(for: timeout)
+                    await self?.expire(id)
+                }
+            }
+            guard reply.ok else { throw ChromeSourceError.extensionError(reply.error ?? "unknown error") }
+            return reply
+        }
+
+        private func expire(_ id: String) {
+            pending.removeValue(forKey: id)?.continuation.resume(throwing: ChromeSourceError.timedOut)
+        }
+
+        private func connection(forProfile pid: String) throws -> Int {
+            guard let c = state.profiles[pid]?.connection else { throw ChromeSourceError.notConnected }
+            return c
+        }
+
+        func currentTab() async -> (title: String, url: URL)? {
+            if let (_, tab) = state.currentTab() {
+                return URL(string: tab.url).map { (tab.title, $0) }
+            }
+            guard state.connectedProfiles.isEmpty, configuration.appleScriptFallback,
+                let front = try? await AppleScriptTabs.frontTab(), let url = URL(string: front.url)
+            else { return nil }
+            return (front.title, url)
+        }
+
+        func navigateCurrentTab(to url: URL) async throws {
+            if let p = state.mostRecentProfile, let c = p.connection {
+                _ = try await send(.navigateActiveTab(url: url.absoluteString), connection: c)
+                await ChromeSource.activateChrome()
+            } else if configuration.appleScriptFallback {
+                try await AppleScriptTabs.navigateFrontTab(to: url)
+            } else {
+                throw ChromeSourceError.notConnected
+            }
+        }
+
+        func openTab(_ url: URL, active: Bool) async throws {
+            if let p = state.mostRecentProfile, let c = p.connection {
+                _ = try await send(.openTab(url: url.absoluteString, active: active), connection: c)
+                if active { await ChromeSource.activateChrome() }
+            } else {
+                try await Self.openWithChrome(url)
+            }
+        }
+
+        func closeTab(_ item: Item) async throws {
+            guard case .extensionTab(let pid, let tabId)? = ChromeItemMapper.ref(forKey: item.id.key) else {
+                throw SourceError.unsupported(.activate)
+            }
+            _ = try await send(.closeTab(tabId: tabId), connection: try connection(forProfile: pid))
+        }
+
+        func perform(_ action: ActionKind, on item: Item) async throws {
+            guard let ref = ChromeItemMapper.ref(forKey: item.id.key) else { throw SourceError.itemNotFound(item.id) }
+            switch ref {
+            case .history(let s), .bookmark(let s):
+                guard action == .activate else { throw SourceError.unsupported(action) }
+                guard let url = URL(string: s) else { throw SourceError.itemNotFound(item.id) }
+                try await openTab(url, active: true)
+
+            case .appleScript(let windowId, let index):
+                guard action == .activate else { throw SourceError.unsupported(action) }
+                try await AppleScriptTabs.activate(windowId: windowId, index: index)
+
+            case .extensionTab(let pid, let tabId):
+                let c = try connection(forProfile: pid)
+                guard let (tab, window) = state.tab(profile: pid, tabId: tabId) else {
+                    throw SourceError.itemNotFound(item.id)
+                }
+                switch action {
+                case .activate:
+                    _ = try await send(.activateTab(tabId: tabId, windowId: tab.windowId), connection: c)
+                case .openStandalone:
+                    _ = try await send(.moveTabToNewWindow(tabId: tabId, popup: true), connection: c)
+                case .revealInNativeNav:
+                    if window?.type == "normal" {
+                        _ = try await send(.activateTab(tabId: tabId, windowId: tab.windowId), connection: c)
+                    } else if let target = state.targetNormalWindow(profile: pid, excluding: tab.windowId) {
+                        _ = try await send(.moveTabToWindow(tabId: tabId, windowId: target), connection: c)
+                    } else {
+                        _ = try await send(.moveTabToNewWindow(tabId: tabId, popup: false), connection: c)
+                    }
+                }
+                await ChromeSource.activateChrome()
+            }
+        }
+
+        // MARK: AppleScript fallback
+
+        private var appleScriptInFlight = false
+
+        func refreshAppleScript() async {
+            guard configuration.appleScriptFallback, state.connectedProfiles.isEmpty, !appleScriptInFlight else { return }
+            appleScriptInFlight = true
+            defer { appleScriptInFlight = false }
+            let begin = clock.now
+            let tabs: [AppleScriptTab]
+            do {
+                tabs = try await AppleScriptTabs.list()
+                diagnostics.appleScriptError = nil
+            } catch {
+                tabs = []
+                diagnostics.appleScriptError = String(describing: error)
+            }
+            diagnostics.lastAppleScriptMillis = Self.millis(clock.now - begin)
+            // An extension may have connected while the script ran.
+            guard state.connectedProfiles.isEmpty else { return }
+            appleScriptTabs = tabs
+            publish()
+        }
+
+        @MainActor static func openWithChrome(_ url: URL) async throws {
+            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ChromeItemMapper.bundleID) else {
+                throw ChromeSourceError.chromeNotRunning
+            }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: config)
+        }
+
+        private static func millis(_ d: Duration) -> Double {
+            let c = d.components
+            return Double(c.seconds) * 1000 + Double(c.attoseconds) / 1e15
+        }
+    }
+}
