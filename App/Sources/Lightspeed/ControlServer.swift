@@ -84,14 +84,18 @@ actor ControlCommands {
     /// For `close-test`: a source's current items, and the ⌘⌫ close path.
     private let itemsOf: @MainActor @Sendable (SourceID) -> [Item]
     private let closeItem: @MainActor @Sendable (Item) async throws -> Void
+    /// For `rank`: the global panel's rows for some text (with learned picks), as plain items.
+    private let rankRows: @MainActor @Sendable (String) -> [Item]
     /// Pages `browser open` opened in this run (the only pages `close-test page` may close).
     private var openedPages: [String] = []
 
     init(
         findItem: @escaping @MainActor @Sendable (ItemID) -> Item?,
         itemsOf: @escaping @MainActor @Sendable (SourceID) -> [Item] = { _ in [] },
-        closeItem: @escaping @MainActor @Sendable (Item) async throws -> Void = { _ in }
+        closeItem: @escaping @MainActor @Sendable (Item) async throws -> Void = { _ in },
+        rankRows: @escaping @MainActor @Sendable (String) -> [Item] = { _ in [] }
     ) {
+        self.rankRows = rankRows
         self.findItem = findItem
         self.itemsOf = itemsOf
         self.closeItem = closeItem
@@ -166,6 +170,15 @@ actor ControlCommands {
             let items = await itemsOf(SourceID(rawValue: args[1]))
             let running = items.filter { $0.status == .running }.count
             return "items=\(items.count) running=\(running)"
+        }
+        // rank <text> <needle>: where the first row whose host or bundle ID contains <needle>
+        // lands in the global panel for <text>. Prints kinds and app bundle IDs only, never titles.
+        if args.count == 3, args[0] == "rank" {
+            let rows = await rankRows(args[1])
+            let needle = args[2].lowercased()
+            let hit = rows.firstIndex { ($0.url?.host()?.lowercased().contains(needle) ?? false) || ($0.bundleID?.lowercased().contains(needle) ?? false) && $0.kind == .app }
+            let above = rows.prefix(hit ?? min(rows.count, 5)).map { $0.kind == .app ? "app:\($0.bundleID ?? "?")" : $0.kind.rawValue }
+            return "rows=\(rows.count) position=\(hit.map { String($0 + 1) } ?? "none") above=[\(above.joined(separator: ", "))]"
         }
         // shown <source> <key>: whether a window of the item's app now has the item's title
         // (yes/no only), to check a deep link opened the right session.

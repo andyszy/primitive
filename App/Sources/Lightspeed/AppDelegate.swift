@@ -103,7 +103,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let commands = ControlCommands(
                 findItem: { [weak self] id in self?.registry.items(of: .chrome).first { $0.id == id } },
                 itemsOf: { [weak self] source in self?.registry.items(of: source) ?? [] },
-                closeItem: { [weak self] item in try await self?.registry.close(item) })
+                closeItem: { [weak self] item in try await self?.registry.close(item) },
+                rankRows: { [weak self] text in
+                    guard let self else { return [] }
+                    let now = Date()
+                    let q = Query(text: text, scope: .all, mode: .global, now: now, maxRows: Query.defaultMaxRows,
+                                  appBundleID: nil, learned: self.model.picks.scores(for: text, now: now))
+                    return search(q, in: self.registry.snapshot).rows.map(\.item).filter { $0.id.source != .web }
+                })
             let control = ControlServer { args in await commands.run(args) }
             control.start()
             self.control = control
