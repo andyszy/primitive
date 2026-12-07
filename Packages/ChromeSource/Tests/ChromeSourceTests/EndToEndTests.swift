@@ -16,12 +16,12 @@ final class FakeChrome: @unchecked Sendable {
     private let relayDone = DispatchSemaphore(value: 0)
     private var iterator: AsyncStream<Data>.AsyncIterator
 
-    init(socketPath: String) {
+    init(socketPath: String, browserBundleID: String? = nil) {
         (received, continuation) = AsyncStream<Data>.makeStream()
         iterator = received.makeAsyncIterator()
         let relay = ChromeHostRelay(
             input: stdin.fileHandleForReading.fileDescriptor, output: stdout.fileHandleForWriting.fileDescriptor,
-            configuration: .init(socketPath: socketPath, retryInterval: 0.05))
+            configuration: .init(socketPath: socketPath, retryInterval: 0.05, browserBundleID: browserBundleID))
         let done = relayDone
         Thread {
             relay.run()
@@ -198,6 +198,25 @@ func eventually(_ seconds: Double = 5, _ condition: () async -> Bool) async -> B
         let item = Item(id: ItemID(source: .chrome, key: "p:1"), kind: .tab, title: "A")
         await #expect(throws: ChromeSourceError.timedOut) { try await source.closeTab(item) }
         #expect(chrome.quit())
+        await source.stop()
+    }
+
+    @Test func theHostSaysWhichBrowserStartedIt() async throws {
+        let path = tempSocketPath()
+        defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
+        let source = makeSource(path)
+        await source.start()
+        let arc = FakeChrome(socketPath: path, browserBundleID: "company.thebrowser.Browser")
+        try arc.send(FakeChrome.snapshot("a", label: "Chrome", tabs: [(1, "A", "https://a.test/")]))
+        var it = source.snapshots.makeAsyncIterator()
+        var items: [Item] = []
+        #expect(
+            await eventually {
+                if let next = await it.next() { items = next }
+                return items.first?.bundleID == "company.thebrowser.Browser"
+            })
+        #expect(items.first?.badge == "Arc")
+        #expect(arc.quit())
         await source.stop()
     }
 
