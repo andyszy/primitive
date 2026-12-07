@@ -163,7 +163,14 @@ struct LauncherView: View {
             }
         if model.isInstructing {
             return AnyView(HStack(spacing: 14) {
-                Text("Instruction for Claude").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Group {
+                    if let error = model.dispatchError {
+                        Text(error).foregroundStyle(.red)
+                    } else {
+                        Text(model.isDispatching ? "Opening Claude…" : "Instruction for Claude")
+                    }
+                }
+                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 KeyHint(keys: ["↵"], label: "Dispatch")
                 KeyHint(keys: ["esc"], label: "Back")
             }
@@ -382,7 +389,7 @@ private struct TargetCard: View {
                     }
                 }
                 Text(line).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Text(item.kind == .session ? "Sends this to the session" : "Starts a Claude session in the background")
+                Text("Opens a new Claude session with this instruction")
                     .font(.system(size: 12)).foregroundStyle(Color.accentColor).padding(.top, 4)
             }
             Spacer(minLength: 0)

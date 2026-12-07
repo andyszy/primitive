@@ -41,6 +41,46 @@ final class SelfTest {
         }
     }
 
+    /// `--real-dispatch-test`: one real dispatch through the panel to the Finder app row, with the
+    /// real dispatcher (opens Claude, auto-sends if on). Run by hand only; never in `--self-test`.
+    func runRealDispatch(instruction: String) {
+        Task { @MainActor in
+            _ = await waitUntil(8) { self.registry.allSourcesPublished }
+            try? await Task.sleep(for: .milliseconds(500))
+            if let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first {
+                finder.activate()
+                _ = await waitUntil(2) { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" }
+            }
+            report("INFO real dispatch: frontmost before isFinder=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder") autoSend=\(Dispatchers.autoSend)")
+            let t = CACurrentMediaTime()
+            panel.show(mode: .global, start: t, takeKey: true)
+            _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+            type("Finder")
+            guard let j = model.rows.firstIndex(where: { $0.item.kind == .app && $0.item.bundleID == "com.apple.finder" }) else {
+                panel.hide()
+                fail("real dispatch", t, "no Finder app row")
+                return
+            }
+            selectIndex(j)
+            key(48, "\t")
+            type(instruction)
+            var result: Result<DispatchReceipt, any Error>?
+            model.onDispatched = { result = $1 }
+            key(36, "\r")
+            _ = await waitUntil(5) { result != nil }
+            switch result {
+            case .success: report("INFO real dispatch: link opened; waiting for auto-send")
+            case .failure(let e): report("INFO real dispatch: failed: \(e.localizedDescription)")
+            case nil: report("INFO real dispatch: no result in 5 s")
+            }
+            model.onDispatched = nil
+            try? await Task.sleep(for: .seconds(9))
+            report("INFO real dispatch: frontmost after isFinder=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder") isClaude=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ClaudeAutoSender.bundleID)")
+            fflush(stdout)
+            exit(0)
+        }
+    }
+
     // MARK: steps
 
     private func body() async {
@@ -309,7 +349,16 @@ final class SelfTest {
     private func instructSteps() async {
         let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("lightspeed-selftest-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: outbox) }
-        model.makeDispatcher = { LoggingDispatcher(outbox: outbox) }
+        // The real claude:// link is never opened here: the opener only records it.
+        let opened = OpenedURLs()
+        var openFails = false
+        model.makeDispatcher = {
+            let fail = openFails
+            return ClaudeAppDispatcher(outbox: outbox, open: { url in
+                if fail { throw DispatchError("Couldn't open Claude (self-test).") }
+                opened.append(url)
+            }, sender: nil)
+        }
         model.dispatchStore = DispatchStore(directory: outbox)
         var last: (DispatchRequest, Result<DispatchReceipt, any Error>)?
         model.onDispatched = { last = ($0, $1) }
@@ -369,20 +418,46 @@ final class SelfTest {
                     && !panel.isVisible && model.dispatchStore.all.count == 1
                 detail += " promptChars=\(req.prompt.count) outboxFile=\(!text.isEmpty) stored=\(model.dispatchStore.all.count) panelHidden=\(!panel.isVisible)"
             }
-            check("↵ dispatches the tab instruction", t, emptyIgnored && ok, detail)
+            let url = opened.last
+            let comps = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+            let q = comps?.queryItems?.first { $0.name == "q" }?.value
+            let urlOK = opened.count == 1 && url?.scheme == "claude" && url?.host() == "code" && url?.path() == "/new"
+                && comps?.queryItems?.count == 1 && q != nil && q == last?.0.prompt
+            detail += " urlShape=\(urlOK) opened=\(opened.count)"
+            check("↵ opens a new Claude session with the prompt", t, emptyIgnored && ok && urlOK, detail)
+
+            // A failed open keeps the panel up with the error in the footer.
+            t = CACurrentMediaTime()
+            panel.show(mode: .global, start: t, takeKey: true)
+            _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+            type(String(tab.title.prefix(40)))
+            if let j = model.rows.firstIndex(where: { $0.item.id == tab.id }) { selectIndex(j) }
+            key(48, "\t")
+            type("Summarise this page")
+            openFails = true
+            last = nil
+            key(36, "\r")
+            let failed = await waitUntil(2) { last != nil }
+            try? await Task.sleep(for: .milliseconds(40))
+            let kept = failed && panel.isVisible && model.isInstructing && model.dispatchError != nil && model.query == "Summarise this page"
+            let footerOK = model.measuredFooterFrame.height > 0
+            let failDetail = "failed=\(failed) visible=\(panel.isVisible) instructing=\(model.isInstructing) error=\(model.dispatchError != nil) opened=\(opened.count)"
+            await capture("dispatch-error")
+            openFails = false
+            key(53, "\u{1B}")
+            check("failed dispatch keeps the panel open with the error", t, kept && footerOK && opened.count == 1, failDetail)
+            type("")
+            panel.hide()
         } else {
             report("SKIP instruct on a tab: no Chrome tab items")
         }
 
-        // Claude session row: ⌫ on an empty field backs out; ↵ is a follow-up to that session.
+        // ⌫ on an empty instruction backs out (app row); a Claude session row takes no instruction.
         var t = CACurrentMediaTime()
         panel.show(mode: .global, start: t, takeKey: true)
         _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
-        key(20, "3", .command)
-        guard let session = model.selectedRow?.item, session.kind == .session else {
-            panel.hide()
-            return report("SKIP instruct on a session: no Claude sessions")
-        }
+        type("Finder")
+        if let j = model.rows.firstIndex(where: { $0.item.kind == .app }) { selectIndex(j) }
         let before = searchState
         key(48, "\t")
         let entered = model.isInstructing
@@ -390,15 +465,18 @@ final class SelfTest {
         type("")
         key(51, "\u{7F}")  // ⌫ on the now-empty field
         let backedOut = !model.isInstructing && searchState == before
-        key(48, "\t")
-        type("Also update the README")
-        last = nil
-        key(36, "\r")
-        let done = await waitUntil(2) { last != nil }
-        let req = last?.0
-        check("⇥ on a Claude session: ⌫ backs out, ↵ follows up", t,
-              entered && backedOut && done && req?.kind == .followUp(sessionId: session.id.key) && req?.prompt == "Also update the README",
-              "entered=\(entered) backedOut=\(backedOut) dispatched=\(done) followUp=\(req.map { $0.kind == .followUp(sessionId: session.id.key) } ?? false)")
+        check("⇥ on an app, ⌫ on an empty instruction backs out", t, entered && backedOut, "entered=\(entered) backedOut=\(backedOut)")
+        type("")
+        key(20, "3", .command)
+        if let session = model.selectedRow?.item, session.kind == .session {
+            t = CACurrentMediaTime()
+            let q = model.query
+            key(48, "\t")
+            check("⇥ on a Claude session does nothing", t, !model.isInstructing && model.query == q, "")
+        } else {
+            report("SKIP ⇥ on a session: no Claude sessions")
+        }
+        panel.hide()
 
         // A web row takes no instruction.
         t = CACurrentMediaTime()
@@ -616,4 +694,13 @@ final class SelfTest {
         print("[self-test] " + line)
         Log.notice("self-test: " + line)
     }
+}
+
+/// URLs the self-test's dispatcher would have opened.
+final class OpenedURLs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    func append(_ url: URL) { lock.withLock { urls.append(url) } }
+    var last: URL? { lock.withLock { urls.last } }
+    var count: Int { lock.withLock { urls.count } }
 }

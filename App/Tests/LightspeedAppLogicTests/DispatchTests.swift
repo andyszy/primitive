@@ -52,11 +52,45 @@ import Testing
         #expect(r.prompt == "Also update the README")
     }
 
-    @Test func onlyTabsWindowsAppsAndSessionsTakeInstructions() {
-        #expect([tab, window, app, session].allSatisfy(Instructable.accepts))
+    @Test func onlyTabsWindowsAndAppsTakeInstructions() {
+        #expect([tab, window, app].allSatisfy(Instructable.accepts))
+        #expect(!Instructable.accepts(session))
         let web = Item(id: ItemID(source: .web, key: "google"), kind: .web, title: "Search")
         let hist = Item(id: ItemID(source: .chrome, key: "h:x"), kind: .history, title: "x")
         #expect(!Instructable.accepts(web) && !Instructable.accepts(hist))
+    }
+
+    @Test func appLinkCarriesThePromptWithoutFolder() throws {
+        let r = DispatchRequest(target: tab, instruction: "Approve this PR & merge", context: DispatchContext(chromeTabID: 42))
+        let (url, prompt, compacted) = ClaudeAppLink.url(for: r)
+        #expect(!compacted && prompt == r.prompt)
+        #expect(url.absoluteString.hasPrefix("claude://code/new?q=Approve%20this%20PR%20%26%20merge%0A%0ATarget"))
+        #expect(!url.absoluteString.contains("folder="))
+        let q = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value)
+        #expect(q == r.prompt)
+    }
+
+    @Test func longPromptShortensGuidanceNeverTheInstruction() throws {
+        // Long enough that instruction + full guidance overflows, but instruction + compact fits.
+        let full = DispatchRequest(target: tab, instruction: "", context: DispatchContext(chromeTabID: 42))
+        let guidance = full.prompt.count
+        let instruction = String(repeating: "word ", count: (ClaudeAppLink.maxEncodedQuery - guidance / 2) / 7)
+        let r = DispatchRequest(target: tab, instruction: instruction, context: DispatchContext(chromeTabID: 42))
+        let (url, prompt, compacted) = ClaudeAppLink.url(for: r)
+        #expect(compacted)
+        #expect(prompt.hasPrefix(instruction))
+        #expect(prompt.count < r.prompt.count && prompt.contains("Chrome tab id 42"))
+        let q = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value)
+        #expect(q == prompt)
+    }
+
+    @Test func composerMatchesOnlyOurPrompt() {
+        let prompt = "Fix the header\n\nTarget\n- App: Finder"
+        #expect(ComposerMatch.matches(composer: "Fix the header\nTarget\n- App: Finder", prompt: prompt))
+        #expect(ComposerMatch.matches(composer: prompt + " and more", prompt: prompt))
+        #expect(!ComposerMatch.matches(composer: "", prompt: prompt))
+        #expect(!ComposerMatch.matches(composer: "Something the user was typing", prompt: prompt))
+        #expect(!ComposerMatch.matches(composer: "anything", prompt: "  "))
     }
 
     @Test func storeKeepsNewestFirstOnDisk() throws {

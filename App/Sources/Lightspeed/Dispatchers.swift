@@ -12,7 +12,7 @@ enum DispatchPaths {
     }
 }
 
-/// Default for now: writes the composed prompt to `<outbox>/<timestamp>.md` and logs sizes only.
+/// Writes the composed prompt to `<outbox>/<timestamp>.md` and logs sizes only.
 /// Starts nothing.
 struct LoggingDispatcher: ClaudeDispatcher {
     let outbox: URL
@@ -37,34 +37,75 @@ struct LoggingDispatcher: ClaudeDispatcher {
     }
 }
 
-/// Launches Claude from the command line. Stub: the launch is not written yet.
-struct ClaudeCLIDispatcher: ClaudeDispatcher {
-    /// e.g. ["claude", "-p", "{prompt}"]; `{prompt}` and `{session}` are substituted.
-    let commandTemplate: [String]
+/// Opens a new Code session in the Claude desktop app with the prompt filled in
+/// (`claude://code/new?q=…`), keeps the outbox file as the record, and, when
+/// `dispatch.autoSend` is on, presses Return once in Claude to send it.
+struct ClaudeAppDispatcher: ClaudeDispatcher {
+    typealias Opener = @Sendable (URL) async throws -> Void
+    let record: LoggingDispatcher
+    let open: Opener
+    /// nil: leave the text in Claude's composer for the user to send.
+    let sender: (any ClaudeAutoSending)?
 
-    init(commandTemplate: [String]) { self.commandTemplate = commandTemplate }
+    init(outbox: URL = DispatchPaths.folder, open: @escaping Opener = ClaudeAppDispatcher.openInClaude,
+         sender: (any ClaudeAutoSending)? = nil) {
+        record = LoggingDispatcher(outbox: outbox)
+        self.open = open
+        self.sender = sender
+    }
 
-    struct NotImplemented: LocalizedError {
-        var errorDescription: String? { "The Claude command-line dispatcher isn't implemented yet." }
+    struct ClaudeNotInstalled: LocalizedError {
+        var errorDescription: String? { "Couldn't open Claude. Is the Claude app installed?" }
+    }
+
+    @Sendable static func openInClaude(_ url: URL) async throws {
+        let ws = NSWorkspace.shared
+        guard ws.urlForApplication(toOpen: url) != nil else { throw ClaudeNotInstalled() }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        _ = try await ws.open(url, configuration: config)
     }
 
     func dispatch(_ request: DispatchRequest) async throws -> DispatchReceipt {
-        // TODO(dispatch): launch a background Claude session from `commandTemplate` once the
-        // launch research lands: substitute {prompt} (and {session} for .followUp), start the
-        // process detached, and return its session id or pid as the receipt reference.
-        throw NotImplemented()
+        guard request.kind == .newSession else {
+            throw DispatchError("The Claude app can't add text to an existing session yet.")
+        }
+        let receipt = try await record.dispatch(request)
+        let (url, prompt, compacted) = ClaudeAppLink.url(for: request)
+        if compacted { Log.notice("dispatch: prompt too long for the link, shortened the target guidance") }
+        let returnTo = await MainActor.run { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+        try await open(url)
+        if let sender {
+            Task { await sender.send(prompt: prompt, returnTo: returnTo) }
+        }
+        return DispatchReceipt(requestID: request.id, reference: receipt.reference)
     }
+}
+
+struct DispatchError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
 }
 
 enum Dispatchers {
     static let defaultsKey = "dispatcher"
     static let store = DispatchStore(directory: DispatchPaths.folder)
 
-    /// `defaults write dev.lightspeed.app dispatcher cli` selects the CLI stub; anything else logs.
+    static let autoSendKey = "dispatch.autoSend"
+
+    /// Return pressed once in Claude after the text arrives. On unless turned off in the menu.
+    static var autoSend: Bool {
+        get { UserDefaults.standard.object(forKey: autoSendKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: autoSendKey) }
+    }
+
+    /// `defaults write dev.lightspeed.app dispatcher log` only writes the outbox file;
+    /// anything else (the default, `app`) opens a new session in the Claude app.
     static func current() -> any ClaudeDispatcher {
         switch UserDefaults.standard.string(forKey: defaultsKey) {
-        case "cli": ClaudeCLIDispatcher(commandTemplate: ["claude", "-p", "{prompt}"])
-        default: LoggingDispatcher()
+        case "log": LoggingDispatcher()
+        default: ClaudeAppDispatcher(sender: autoSend ? ClaudeAutoSender() : nil)
         }
     }
 

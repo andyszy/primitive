@@ -8,8 +8,9 @@ import LightspeedCore
 public enum Instructable {
     public static func accepts(_ item: Item) -> Bool {
         switch item.kind {
-        case .tab, .window, .app, .session: true
-        case .history, .bookmark, .web: false
+        case .tab, .window, .app: true
+        // Sessions: the Claude app can't prefill an existing session yet, so no instruction.
+        case .session, .history, .bookmark, .web: false
         }
     }
 }
@@ -84,12 +85,14 @@ public protocol ClaudeDispatcher: Sendable {
 public enum DispatchPrompt {
     /// The instruction verbatim first, then a "Target" block and plain guidance. No extra
     /// rules: dispatched sessions run with Claude's default behaviour.
-    public static func compose(target: Item, instruction: String, context: DispatchContext) -> (DispatchKind, String) {
+    public static func compose(
+        target: Item, instruction: String, context: DispatchContext, compact: Bool = false
+    ) -> (DispatchKind, String) {
         switch target.kind {
         case .session:
             return (.followUp(sessionId: target.id.key), instruction)
         case .tab:
-            return (.newSession, instruction + "\n\n" + chromeTab(target, context))
+            return (.newSession, instruction + "\n\n" + (compact ? compactChromeTab(target, context) : chromeTab(target, context)))
         case .window:
             return (.newSession, instruction + "\n\n" + window(target, context))
         case .app:
@@ -122,6 +125,16 @@ public enum DispatchPrompt {
         return lines.joined(separator: "\n")
     }
 
+    /// The same target in fewer words, for when the full prompt won't fit in the app link.
+    static func compactChromeTab(_ item: Item, _ c: DispatchContext) -> String {
+        let tabID = c.chromeTabID.map(String.init) ?? "unknown"
+        return [
+            "Target: Chrome tab id \(tabID), window \(c.chromeWindowID.map(String.init) ?? "unknown"), profile \(c.chromeProfileLabel ?? "unknown")",
+            "URL: \(item.url?.absoluteString ?? "unknown")",
+            "Use Claude in Chrome; check every connected browser for the tab id, else match exact URL, then title; use the existing tab.",
+        ].joined(separator: "\n")
+    }
+
     static func window(_ item: Item, _ c: DispatchContext) -> String {
         let name = c.appName ?? item.subtitle ?? "unknown"
         return [
@@ -140,6 +153,31 @@ public enum DispatchPrompt {
             "- App: \(c.appName ?? item.title)",
             "- Bundle id: \(c.bundleID ?? item.bundleID ?? "unknown")",
         ].joined(separator: "\n")
+    }
+}
+
+/// The Claude desktop app's link for a new Code session with the composer prefilled:
+/// `claude://code/new?q=<prompt>`. It doesn't send; the user presses Return in Claude.
+/// No `folder=`: that makes Claude ask "another app wants Claude to work in…".
+public enum ClaudeAppLink {
+    /// The app's URL sanitiser treats values past 8192 characters as suspect; stay under.
+    public static let maxEncodedQuery = 8000
+
+    public static func url(prompt: String) -> URL {
+        URL(string: "claude://code/new?q=" + ClaudeModes.encode(prompt))!
+    }
+
+    static func encodedLength(_ prompt: String) -> Int { ClaudeModes.encode(prompt).count }
+
+    /// The link for a request. When the full prompt is too long, the Target guidance is
+    /// shortened; the user's instruction is never cut.
+    public static func url(for request: DispatchRequest) -> (url: URL, prompt: String, compacted: Bool) {
+        if encodedLength(request.prompt) <= maxEncodedQuery {
+            return (url(prompt: request.prompt), request.prompt, false)
+        }
+        let (_, compact) = DispatchPrompt.compose(
+            target: request.target, instruction: request.instruction, context: request.context, compact: true)
+        return (url(prompt: compact), compact, true)
     }
 }
 
@@ -185,5 +223,21 @@ public final class DispatchStore: @unchecked Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(snapshot).write(to: file, options: .atomic)
+    }
+}
+
+/// Whether the text in Claude's composer is our prompt, before Lightspeed presses Return.
+/// Whitespace is collapsed because the composer may render blank lines differently.
+public enum ComposerMatch {
+    public static let prefixLength = 60
+
+    static func collapse(_ s: String) -> String {
+        s.split(whereSeparator: { $0.isWhitespace || $0 == "\u{00A0}" }).joined(separator: " ")
+    }
+
+    public static func matches(composer: String, prompt: String) -> Bool {
+        let want = String(collapse(prompt).prefix(prefixLength))
+        guard !want.isEmpty else { return false }
+        return collapse(composer).hasPrefix(want)
     }
 }

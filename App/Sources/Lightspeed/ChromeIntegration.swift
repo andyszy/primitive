@@ -109,6 +109,9 @@ final class FaviconLoader: @unchecked Sendable {
     private let memory = NSCache<NSString, NSImage>()
     private let lock = NSLock()
     private var inFlight: Set<String> = []
+    private var resolved: Set<String> = []
+    /// Sites whose icon has been loaded this run (a count, for diagnostics).
+    var resolvedCount: Int { lock.withLock { resolved.count } }
     private let directory: URL = {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("dev.lightspeed.app/favicons", isDirectory: true)
@@ -158,6 +161,7 @@ final class FaviconLoader: @unchecked Sendable {
             return nil
         }.value
         guard let data, let image = NSImage(data: data) else { return nil }
+        lock.withLock { _ = resolved.insert(k) }
         image.size = NSSize(width: 24, height: 24)
         memory.setObject(image, forKey: k as NSString)
         return image

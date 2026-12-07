@@ -11,6 +11,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let takeoverItems: [(TakeoverApp, NSMenuItem)] = TakeoverApp.all.map {
         ($0, NSMenuItem(title: "Take over ⌘L / ⌘T in \($0.name)", action: #selector(toggleTakeover(_:)), keyEquivalent: ""))
     }
+    private let autoSendItem = NSMenuItem(title: "Send Instructions in Claude Automatically", action: #selector(toggleAutoSend), keyEquivalent: "")
     /// Set by the app delegate once the takeover is running.
     var takeover: AppTakeover?
     private let onShow: () -> Void
@@ -39,7 +40,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         chromeItem.target = self
         removeChromeItem.target = self
         for (_, item) in takeoverItems { item.target = self }
-        menu.items = [show, grant, loginItem, .separator()] + takeoverItems.map(\.1)
+        autoSendItem.target = self
+        menu.items = [show, grant, loginItem, .separator()] + takeoverItems.map(\.1) + [autoSendItem]
             + [.separator(), chromeItem, removeChromeItem, .separator(), quit]
         item.menu = menu
     }
@@ -49,6 +51,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             item.state = (takeover?.isEnabled(app) ?? false) ? .on : .off
             item.isEnabled = takeover != nil
         }
+        autoSendItem.state = Dispatchers.autoSend ? .on : .off
         if let chrome = ChromeIntegration.source, chrome.isConnected {
             let n = chrome.connectedProfiles.count
             chromeItem.title = "Chrome: connected (\(n) profile\(n == 1 ? "" : "s"))"
@@ -77,6 +80,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func toggleTakeover(_ sender: NSMenuItem) {
         guard let takeover, let app = takeoverItems.first(where: { $0.1 === sender })?.0 else { return }
         takeover.setEnabled(app, !takeover.isEnabled(app))
+    }
+
+    @objc private func toggleAutoSend() {
+        Dispatchers.autoSend.toggle()
+        Log.notice("dispatch auto-send: \(Dispatchers.autoSend ? "on" : "off")")
     }
 
     @objc private func installChromeHelper() {

@@ -53,6 +53,7 @@ final class LauncherViewModel {
     func setQuery(_ text: String) {
         guard text != query else { return }
         query = text
+        if dispatchError != nil { dispatchError = nil }
         if isInstructing { return }  // the instruction text; the list is a fixed card
         refresh(keepSelection: false)
     }
@@ -70,7 +71,11 @@ final class LauncherViewModel {
     /// Called when a dispatch finishes (the self-test waits on it).
     @ObservationIgnored var onDispatched: ((DispatchRequest, Result<DispatchReceipt, any Error>) -> Void)?
 
-    /// ⇥: only tabs, windows, apps and Claude sessions take an instruction.
+    /// Shown in the footer when ↵ couldn't hand the instruction to Claude; the panel stays open.
+    private(set) var dispatchError: String?
+    private(set) var isDispatching = false
+
+    /// ⇥: only tabs, windows and apps take an instruction.
     @discardableResult
     func beginInstruction() -> Bool {
         guard !isInstructing, let row = selectedRow, Instructable.accepts(row.item) else { return false }
@@ -83,7 +88,8 @@ final class LauncherViewModel {
 
     /// Esc, or ⌫ on an empty field: back to the search exactly as it was.
     func endInstruction() {
-        guard let saved = savedSearch else { return }
+        guard let saved = savedSearch, !isDispatching else { return }
+        dispatchError = nil
         instructTarget = nil
         savedSearch = nil
         query = saved.query
@@ -98,25 +104,34 @@ final class LauncherViewModel {
         layoutChanged()
     }
 
-    /// ↵ in instruct mode: hand the request to the dispatcher and close. Empty text does nothing.
+    /// ↵ in instruct mode: hand the request to the dispatcher, then close. If that fails, the
+    /// panel stays open with the error in the footer. Empty text does nothing.
     func dispatchInstruction() {
-        guard let target = instructTarget else { return }
+        guard let target = instructTarget, !isDispatching else { return }
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let request = DispatchRequest(target: target, instruction: text, context: Dispatchers.context(for: target))
         let dispatcher = makeDispatcher()
         let store = dispatchStore
         let done = onDispatched
-        instructTarget = nil
-        savedSearch = nil
-        requestHide()
+        isDispatching = true
+        dispatchError = nil
         Task {
             do {
                 let receipt = try await dispatcher.dispatch(request)
                 do { try store.record(request) } catch { Log.error("dispatch record failed: \(error.localizedDescription)") }
+                isDispatching = false
+                if instructTarget?.id == target.id {
+                    instructTarget = nil
+                    savedSearch = nil
+                    requestHide()
+                }
                 done?(request, .success(receipt))
             } catch {
                 Log.error("dispatch failed: \(error.localizedDescription)")
+                isDispatching = false
+                dispatchError = error.localizedDescription
+                layoutChanged()
                 done?(request, .failure(error))
             }
         }
@@ -218,6 +233,7 @@ final class LauncherViewModel {
 
     func prepareForShow(mode: SummonMode, prefill: String? = nil, snapshot: Snapshot? = nil, preset: PanelPreset = .none) {
         presentationSnapshot = snapshot
+        dispatchError = nil
         instructTarget = nil
         savedSearch = nil
         catalogDirty = false

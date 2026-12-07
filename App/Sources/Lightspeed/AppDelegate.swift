@@ -79,6 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if showOnce { runShowOnce() }
         if selfTest { SelfTest(registry: registry, model: model, panel: panel).run() }
+        if let i = CommandLine.arguments.firstIndex(of: "--real-dispatch-test"), i + 1 < CommandLine.arguments.count {
+            SelfTest(registry: registry, model: model, panel: panel).runRealDispatch(instruction: CommandLine.arguments[i + 1])
+        }
         if requestPermissions { permissionWindow.show() }
     }
 
@@ -242,6 +245,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let warmAvg = warm.isEmpty ? 0 : warm.reduce(0, +) / Double(warm.count)
                 let line = String(format: "show latency: first %.1f ms, warm avg %.1f ms over %d (%@)", l[0], warmAvg, warm.count,
                                   l.map { String(format: "%.1f", $0) }.joined(separator: ", "))
+                print("[show-once] " + line)
+                Log.notice("show-once: " + line)
+            }
+            if let chrome = ChromeIntegration.source {
+                let d = await chrome.diagnostics()
+                let withIcon = registry.items(of: .chrome).filter { chrome.faviconURL(for: $0) != nil }.count
+                let line = "chrome: extension path connected profiles=\(chrome.connectedProfiles.count) tabs via extension=\(d.tabs) history=\(d.history) bookmarks=\(d.bookmarks) rows with a favicon URL=\(withIcon) favicons resolved=\(FaviconLoader.shared.resolvedCount)"
                 print("[show-once] " + line)
                 Log.notice("show-once: " + line)
             }

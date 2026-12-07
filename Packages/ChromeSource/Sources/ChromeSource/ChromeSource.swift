@@ -76,6 +76,7 @@ public final class ChromeSource: Source {
         var favicons: [ItemID: URL] = [:]
         var profiles: [ChromeProfileInfo] = []
         var tabWindows: [ItemID: Int] = [:]
+        var profileHook: (@Sendable (ProfileChange, String) -> Void)?
     }
 
     /// State the app reads synchronously (favicons, connected profiles).
@@ -98,11 +99,17 @@ public final class ChromeSource: Source {
         let shared = self.shared
         self.snapshots = stream
         self.engine = Engine(configuration: configuration, continuation: continuation) { favicons, profiles, windows in
-            shared.withLock {
+            let (before, hook) = shared.withLock {
+                let before = ($0.profiles, $0.profileHook)
                 $0.favicons = favicons
                 $0.profiles = profiles
                 $0.tabWindows = windows
+                return before
             }
+            let old = Set(before.map(\.id)), new = Set(profiles.map(\.id))
+            guard old != new, let report = hook else { return }
+            for p in profiles where !old.contains(p.id) { report(.connected, p.label) }
+            for p in before where !new.contains(p.id) { report(.disconnected, p.label) }
         }
     }
 
@@ -112,6 +119,12 @@ public final class ChromeSource: Source {
     public func diagnostics() async -> ChromeSourceDiagnostics { await engine.diagnostics }
 
     /// True while at least one extension is connected.
+    public enum ProfileChange: Sendable { case connected, disconnected }
+    /// Called once per Chrome profile whose helper connects or disconnects, with its label.
+    public func onProfileChange(_ report: @escaping @Sendable (ProfileChange, String) -> Void) {
+        shared.withLock { $0.profileHook = report }
+    }
+
     public var isConnected: Bool { shared.withLock { !$0.profiles.isEmpty } }
 
     /// Connected profiles, most recently focused first.
