@@ -1,4 +1,5 @@
 import AppKit
+import LightspeedAppLogic
 import LightspeedCore
 import SwiftUI
 
@@ -59,10 +60,15 @@ struct IconView: View {
         self.selected = selected
         if case .favicon = item.icon {
             _favicon = State(initialValue: FaviconLoader.shared.cached(item))
-            _image = State(initialValue: IconLoader.shared.cached(.bundleID(ChromeIntegration.bundleID)))
+            _image = State(initialValue: IconLoader.shared.cached(.bundleID(Self.fallbackBundleID(item))))
         } else {
             _image = State(initialValue: IconLoader.shared.cached(item.icon))
         }
+    }
+
+    /// The app icon shown until (or instead of) the site's icon: Lightspeed for its own pages.
+    static func fallbackBundleID(_ item: Item) -> String {
+        item.id.source == .browser ? Browser.bundleID : ChromeIntegration.bundleID
     }
 
     var body: some View {
@@ -76,9 +82,10 @@ struct IconView: View {
             .task(id: item.id) {
                 if case .favicon = item.icon {
                     if favicon == nil {
-                        favicon = await FaviconLoader.shared.load(item, faviconURL: ChromeIntegration.source?.faviconURL(for: item))
+                        let src = item.id.source == .browser ? Browser.shared.faviconURL(for: item) : ChromeIntegration.source?.faviconURL(for: item)
+                        favicon = await FaviconLoader.shared.load(item, faviconURL: src)
                     }
-                    if favicon == nil, image == nil { image = await IconLoader.shared.load(.bundleID(ChromeIntegration.bundleID)) }
+                    if favicon == nil, image == nil { image = await IconLoader.shared.load(.bundleID(Self.fallbackBundleID(item))) }
                 } else if image == nil {
                     image = await IconLoader.shared.load(item.icon)
                 }

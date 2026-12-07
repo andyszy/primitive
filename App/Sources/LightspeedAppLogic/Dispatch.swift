@@ -91,6 +91,8 @@ public enum DispatchPrompt {
         switch target.kind {
         case .session:
             return (.followUp(sessionId: target.id.key), instruction)
+        case .tab where target.id.source == .browser:
+            return (.newSession, instruction + "\n\n" + (compact ? compactLightspeedPage(target) : lightspeedPage(target)))
         case .tab:
             return (.newSession, instruction + "\n\n" + (compact ? compactChromeTab(target, context) : chromeTab(target, context)))
         case .window:
@@ -142,6 +144,29 @@ public enum DispatchPrompt {
             c.chromeTabID != nil
                 ? "It's already open. Claude in Chrome: call tabs_context_mcp with createIfEmpty: true; Lightspeed moves tab \(tabID) into your group in a few seconds, so check again (up to 3 tries) and work on it directly. Else find it with Control Chrome tools (id, else exact URL, else title) and act in place. Else open the URL in a new tab in your group, work on the copy, and say so. Don't close or navigate the user's tab unless asked; leave it where it is."
                 : "It's already open. With Control Chrome tools, find it (exact URL, else title) and act in place. Otherwise open the URL in a new Claude in Chrome tab (matching profile), work on the copy, and say so. Don't close or navigate the original unless asked.",
+        ].joined(separator: "\n")
+    }
+
+    /// A page open in Lightspeed's built-in browser. Claude can't reach it, so it works on a copy
+    /// in Claude in Chrome when it needs the page at all.
+    static func lightspeedPage(_ item: Item) -> String {
+        [
+            "Target",
+            "- URL: \(item.url?.absoluteString ?? "unknown")",
+            "- Title: \(item.title)",
+            "- Open in: Lightspeed's built-in browser (not Chrome)",
+            "",
+            "The user has this page open in Lightspeed's built-in browser, which Claude can't control yet, and it isn't one of their Chrome tabs, so don't look for it there.",
+            "1. If you can do the task from the URL and title alone, do that.",
+            "2. If you need to read or act on the page, open the same URL in a new tab with Claude in Chrome and work on that copy. It's a copy: the sign-in state may differ from the user's Lightspeed page (they may be signed in there and not in Chrome, or the other way round), and scroll position and form input don't carry over. In your reply, say that you worked on a copy in Chrome.",
+        ].joined(separator: "\n")
+    }
+
+    static func compactLightspeedPage(_ item: Item) -> String {
+        [
+            "Target: a page open in Lightspeed's built-in browser (not a Chrome tab; Claude can't control it yet)",
+            "URL: \(item.url?.absoluteString ?? "unknown")",
+            "If you need the page, open the URL in a new Claude in Chrome tab and work on that copy (sign-in state may differ), and say so.",
         ].joined(separator: "\n")
     }
 

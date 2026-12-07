@@ -42,7 +42,9 @@ struct LauncherView: View {
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(.secondary)
             if model.mode != .global || model.preset.isNewSession {
-                Text(model.preset.isNewSession ? "New session" : model.mode.isAddressBar ? "Current tab" : "New tab")
+                Text(model.preset.isNewSession ? "New session" : model.mode.isAddressBar
+                     ? (model.origin.pageID != nil ? "Current page" : "Current tab")
+                     : (model.origin.pageID != nil || Browser.engine == .lightspeed ? "New page" : "New tab"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8).padding(.vertical, 3)

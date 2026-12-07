@@ -34,6 +34,7 @@ final class SelfTest {
             await claudeModeSteps()
             await instructSteps()
             await adoptionSteps()
+            await browserSteps()
             await chromeSteps()
             let line = "\(failures == 0 ? "PASS" : "FAIL") self-test: \(passes) passed, \(failures) failed, \(ms(since: started)) total"
             report(line)
@@ -624,6 +625,252 @@ final class SelfTest {
         prevApp?.activate()
         let restoredApp = await waitUntil(1.5) { NSWorkspace.shared.frontmostApplication == prevApp }
         check("restore previous Chrome tab and app", t, restoredTab && restoredApp, "tab=\(restoredTab) app=\(restoredApp)")
+    }
+
+    // MARK: Lightspeed's built-in browser (a local file page and https://example.com; every page it opens is closed)
+
+    private func browserSteps() async {
+        let browser = Browser.shared
+        let prevApp = NSWorkspace.shared.frontmostApplication
+        let savedEngine = UserDefaults.standard.string(forKey: BrowserEngine.defaultsKey)
+        let before = Set(browser.pages.map(\.id))
+        defer {
+            if let savedEngine { UserDefaults.standard.set(savedEngine, forKey: BrowserEngine.defaultsKey) }
+            else { UserDefaults.standard.removeObject(forKey: BrowserEngine.defaultsKey) }
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lightspeed-selftest-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("page.html")
+        let html = """
+            <!doctype html><html><head><meta charset="utf-8"><title>Lightspeed self-test page</title></head>
+            <body style="font:16px -apple-system;padding:40px"><h1>Lightspeed self-test page</h1>
+            <p>A local page opened by the self-test.</p><input id="f" placeholder="type here" style="font-size:16px;padding:6px"></body></html>
+            """
+        try? html.write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 1. Open a page: it is key, and it shows up as a row.
+        var t = CACurrentMediaTime()
+        let page = browser.open(file)
+        let loaded = await waitUntil(5) { page.webView.title == "Lightspeed self-test page" && !page.webView.isLoading }
+        let isKey = await waitUntil(2) { page.window.isKeyWindow && NSApp.isActive }
+        check("browser: a page opens in its own window and is key", t, loaded && isKey,
+              "loaded=\(loaded) key=\(page.window.isKeyWindow) appActive=\(NSApp.isActive) tabbing=\(page.window.tabbingMode == .disallowed) inspectable=\(page.webView.isInspectable)")
+        t = CACurrentMediaTime()
+        let published = await waitUntil(2) { self.registry.items(of: .browser).contains { $0.id == page.itemID && $0.title == "Lightspeed self-test page" } }
+        let row = registry.items(of: .browser).first { $0.id == page.itemID }
+        check("browser: the page is a .tab item from source browser", t,
+              published && row?.kind == .tab && row?.isOpen == true && row?.badge == "Lightspeed" && row?.bundleID == "dev.lightspeed.app",
+              "items=\(registry.items(of: .browser).count)")
+
+        // 2. Typing goes into the page's field (in-process key events, through the window).
+        t = CACurrentMediaTime()
+        _ = try? await page.webView.evaluateJavaScript("document.getElementById('f').focus(); true")
+        for (code, ch) in [(UInt16(0), "a"), (UInt16(11), "b"), (UInt16(8), "c")] {
+            if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: page.window.windowNumber, context: nil, characters: ch,
+                                        charactersIgnoringModifiers: ch, isARepeat: false, keyCode: code) {
+                NSApp.sendEvent(e)
+            }
+        }
+        let typed = await waitAsync(2) { (try? await page.webView.evaluateJavaScript("document.getElementById('f').value")) as? String == "abc" }
+        let responderInWeb = (page.window.firstResponder as? NSView)?.isDescendant(of: page.webView) ?? false
+        check("browser: a page window takes typing", t, typed && responderInWeb, "typed=\(typed) firstResponderInWebView=\(responderInWeb)")
+        await captureWindow(page.window, "page-window")
+
+        // 3. Search finds it; the Tabs scope counts it.
+        t = CACurrentMediaTime()
+        panel.show(mode: .global, start: t, takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        type("Lightspeed self-test page")
+        let found = model.rows.contains { $0.item.id == page.itemID }
+        let tabsCount = model.counts[.tabs] ?? 0
+        panel.hide()
+        check("browser: search lists the page; Tabs scope counts it", t, found && tabsCount >= 1, "found=\(found) tabs=\(tabsCount)")
+
+        // 4. ⌘L in the page: the panel in address-bar mode with the page's URL.
+        browser.activate(pageID: page.id)
+        _ = await waitUntil(2) { page.window.isKeyWindow }
+        t = CACurrentMediaTime()
+        pageKey(page, 37, "l")  // ⌘L
+        let bar = await waitUntil(1.5) { self.panel.isVisible && self.panel.panel.isKeyWindow && self.model.mode.isAddressBar }
+        check("browser: ⌘L in a page shows the panel with its URL", t,
+              bar && model.query == file.absoluteString && model.origin == .lightspeedPage(page.id) && model.rows.first?.verb == .reload,
+              "visible=\(panel.isVisible) addressBar=\(model.mode.isAddressBar) prefillIsURL=\(model.query == file.absoluteString) fromPage=\(model.origin.pageID == page.id) firstIsReload=\(model.rows.first?.verb == .reload)")
+        try? await Task.sleep(for: .milliseconds(400))  // let the panel's glass composite before capturing
+        report("INFO cmdL panel: visible=\(panel.isVisible) onPageScreen=\(panel.panel.screen == page.window.screen) overlapsPage=\(panel.panel.frame.intersects(page.window.frame))")
+        await captureRegion(around: page.window, "cmdL-over-page")
+
+        // 4b. ↵ on "Reload this page" reloads the local page in place (never another browser).
+        t = CACurrentMediaTime()
+        let reloadRow = model.rows.first
+        let reloadRoute = reloadRow?.item.url.map { ChromeIntegration.route($0, verb: reloadRow!.verb, key: .primary, mode: model.mode, origin: model.origin) }
+        if reloadRoute == .lightspeedNavigate(pageID: page.id) {
+            key(36, "\r")
+            let stayed = await waitUntil(3) { !self.panel.isVisible && page.webView.url?.isFileURL == true && !page.webView.isLoading && page.window.isKeyWindow }
+            check("browser: Reload this page reloads the page in place", t,
+                  stayed && reloadRow?.item.title == "Reload this page" && browser.pages.count == before.count + 1,
+                  "stayed=\(stayed) title=\(reloadRow?.item.title == "Reload this page") pages=\(browser.pages.count - before.count)")
+        } else {
+            panel.hide()
+            fail("browser: Reload this page reloads the page in place", t, "route=\(String(describing: reloadRoute)); ↵ skipped")
+        }
+        pageKey(page, 37, "l")
+        _ = await waitUntil(1.5) { self.panel.isVisible && self.panel.panel.isKeyWindow }
+
+        // 5. Esc gives focus back to the page.
+        t = CACurrentMediaTime()
+        for _ in 0..<3 where panel.isVisible { key(53, "\u{1B}") }
+        let back = await waitUntil(1.5) { !self.panel.isVisible && page.window.isKeyWindow }
+        check("browser: Esc from the panel returns focus to the page", t, back, "panelHidden=\(!panel.isVisible) pageKey=\(page.window.isKeyWindow)")
+
+        // 6. ⌘L, type a URL, ↵: the same page navigates.
+        t = CACurrentMediaTime()
+        pageKey(page, 37, "l")
+        _ = await waitUntil(1.5) { self.panel.isVisible && self.panel.panel.isKeyWindow }
+        type("https://example.com")
+        let goRow = model.selectedRow
+        let label = goRow?.item.subtitle
+        key(36, "\r")
+        let navigated = await waitUntil(10) { page.webView.url?.host() == "example.com" && page.webView.title == "Example Domain" }
+        let rowUpdated = await waitUntil(2) { self.registry.items(of: .browser).first { $0.id == page.itemID }?.subtitle == "example.com" }
+        check("browser: ⌘L ↵ navigates the current page", t,
+              navigated && rowUpdated && goRow?.verb == .goInCurrentTab && label == "in this page" && browser.pages.count == before.count + 1 && page.window.isKeyWindow,
+              "navigated=\(navigated) rowUpdated=\(rowUpdated) verbGo=\(goRow?.verb == .goInCurrentTab) label=\(label == "in this page") pages=\(browser.pages.count - before.count) key=\(page.window.isKeyWindow)")
+
+        // 7. ⌘[ / ⌘] and ⌘R.
+        t = CACurrentMediaTime()
+        pageKey(page, 33, "[")
+        let wentBack = await waitUntil(5) { page.webView.url?.isFileURL == true && !page.webView.isLoading }
+        let canForward = page.webView.canGoForward
+        pageKey(page, 30, "]")
+        let wentForward = await waitUntil(8) { page.webView.url?.host() == "example.com" && !page.webView.isLoading }
+        pageKey(page, 15, "r")
+        let reloaded = await waitUntil(8) { page.webView.isLoading == false && page.webView.url?.host() == "example.com" }
+        check("browser: ⌘[ ⌘] ⌘R", t, wentBack && wentForward && reloaded, "back=\(wentBack) canForward=\(canForward) forward=\(wentForward) reload=\(reloaded) key=\(page.window.isKeyWindow)")
+
+        // 8. ⌘T in the page: new-page mode, routed to a new Lightspeed page.
+        t = CACurrentMediaTime()
+        pageKey(page, 17, "t")
+        _ = await waitUntil(1.5) { self.panel.isVisible && self.model.mode == .chromeNewTab }
+        type("example.com/?lightspeed-selftest=t")
+        let newRow = model.selectedRow
+        let newRoute = newRow?.item.url.map { ChromeIntegration.route($0, verb: newRow!.verb, key: .primary, mode: model.mode, origin: model.origin) }
+        check("browser: ⌘T in a page offers a new Lightspeed page", t,
+              model.origin == .lightspeedPage(page.id) && newRow?.item.subtitle == "new Lightspeed page" && newRoute == .lightspeedNewPage,
+              "fromPage=\(model.origin.pageID == page.id) label=\(newRow?.item.subtitle == "new Lightspeed page") route=\(String(describing: newRoute))")
+        for _ in 0..<3 where panel.isVisible { key(53, "\u{1B}") }
+        _ = await waitUntil(1) { page.window.isKeyWindow }
+
+        // 9. The engine switch routes "Open <url>" from ⌘Space.
+        t = CACurrentMediaTime()
+        UserDefaults.standard.set("lightspeed", forKey: BrowserEngine.defaultsKey)
+        panel.show(mode: .global, start: t, takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        type("https://example.com/?lightspeed-selftest=1")
+        let lsRow = model.selectedRow
+        let lsLabel = lsRow?.item.subtitle
+        let count0 = browser.pages.count
+        // Press ↵ only if it is certain to open a Lightspeed page (never another browser).
+        let lsPlan = lsRow.map { BrowserRouting.adjust(ActionPlanner.plan(verb: $0.verb, item: $0.item, key: .primary, supported: registry.supportedActions(for: $0.item)), item: $0.item, engine: Browser.engine, origin: model.origin) }
+        var lsRoute: URLRoute?
+        if case .openURL(let u)? = lsPlan, let r = lsRow { lsRoute = ChromeIntegration.route(u, verb: r.verb, key: .primary, mode: model.mode, origin: model.origin) }
+        if lsRoute == .lightspeedNewPage { key(36, "\r") } else { panel.hide(); report("INFO engine switch: ↵ skipped, route=\(String(describing: lsRoute))") }
+        let opened = await waitUntil(8) { browser.pages.count == count0 + 1 && browser.pages.last?.webView.url?.query() == "lightspeed-selftest=1" }
+        let second = browser.pages.last
+        let secondKey = await waitUntil(2) { second?.window.isKeyWindow == true }
+        UserDefaults.standard.set("chrome", forKey: BrowserEngine.defaultsKey)
+        panel.show(mode: .global, start: CACurrentMediaTime(), takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        type("https://example.com/?lightspeed-selftest=2")
+        let chRow = model.selectedRow
+        let chRoute = chRow?.item.url.map { ChromeIntegration.route($0, verb: chRow!.verb, key: .primary, mode: .global, origin: .elsewhere) }
+        let chLabel = chRow?.item.subtitle
+        panel.hide()  // never ↵ here: that would open a Chrome tab
+        check("browser: engine switch routes Open <url>", t,
+              lsLabel == "in Lightspeed" && opened && secondKey && chLabel == "in Google Chrome" && chRoute != .lightspeedNewPage,
+              "lightspeed: label=\(lsLabel == "in Lightspeed") opened=\(opened) key=\(secondKey); chrome: label=\(chLabel == "in Google Chrome") route=\(String(describing: chRoute))")
+        await captureWindow(second?.window ?? page.window, "page-window-example")
+
+        // 10. A load failure shows the error page.
+        t = CACurrentMediaTime()
+        let bad = browser.open(URL(string: "https://lightspeed-selftest.invalid/")!)
+        let errored = await waitUntil(10) { bad.failedURL != nil && bad.webView.title == "Can\u{2019}t open this page" }
+        let badItem = await waitUntil(2) { self.registry.items(of: .browser).first { $0.id == bad.itemID }?.url?.host() == "lightspeed-selftest.invalid" }
+        check("browser: a failed load shows the error page", t, errored && badItem, "errorPage=\(errored) itemKeepsURL=\(badItem)")
+
+        // 11. ⌘W closes each page, and its row goes.
+        t = CACurrentMediaTime()
+        let mine = browser.pages.filter { !before.contains($0.id) }
+        for p in mine {
+            browser.activate(pageID: p.id)
+            _ = await waitUntil(1) { p.window.isKeyWindow }
+            pageKey(p, 13, "w")
+        }
+        let closed = await waitUntil(3) {
+            browser.pages.allSatisfy { before.contains($0.id) }
+                && !self.registry.items(of: .browser).contains { item in mine.contains { $0.itemID == item.id } }
+        }
+        check("browser: ⌘W closes the page and its row disappears", t, closed,
+              "closedByCmdW=\(mine.count - browser.pages.filter { !before.contains($0.id) }.count)/\(mine.count)")
+        browser.closeAll(browser.pages.filter { !before.contains($0.id) })
+        prevApp?.activate()
+        _ = await waitUntil(1.5) { NSWorkspace.shared.frontmostApplication == prevApp }
+    }
+
+    /// A ⌘-key to a page window through the app's own event path (key equivalents).
+    private func pageKey(_ page: PageWindowController, _ code: UInt16, _ ch: String) {
+        guard let e = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: page.window.windowNumber, context: nil, characters: ch,
+            charactersIgnoringModifiers: ch, isARepeat: false, keyCode: code)
+        else { return }
+        NSApp.sendEvent(e)
+    }
+
+    /// One of our own windows, alone.
+    private func captureWindow(_ window: NSWindow, _ name: String) async {
+        let dir = URL(fileURLWithPath: "/private/tmp/claude-501/s/419633447900/scratchpad/shots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let win = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else {
+                return report("INFO capture \(name): window not in shareable content")
+            }
+            let cfg = SCStreamConfiguration()
+            cfg.width = Int(win.frame.width * window.backingScaleFactor)
+            cfg.height = Int(win.frame.height * window.backingScaleFactor)
+            cfg.showsCursor = false
+            let img = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: win), configuration: cfg)
+            write(img, dir.appendingPathComponent("\(name).png"))
+            report("INFO capture \(name): saved")
+        } catch {
+            report("INFO capture \(name): failed (\(error.localizedDescription))")
+        }
+    }
+
+    /// The screen where a window is, everything on top included (the panel over a page).
+    private func captureRegion(around window: NSWindow, _ name: String) async {
+        let dir = URL(fileURLWithPath: "/private/tmp/claude-501/s/419633447900/scratchpad/shots", isDirectory: true)
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let win = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }),
+                let display = content.displays.first(where: { $0.frame.intersects(win.frame) })
+            else { return report("INFO capture \(name): window not in shareable content") }
+            let panelFrame = content.windows.first(where: { $0.windowID == CGWindowID(panel.panel.windowNumber) })?.frame ?? win.frame
+            let r = win.frame.union(panelFrame).insetBy(dx: -24, dy: -24).intersection(display.frame)
+            let cfg = SCStreamConfiguration()
+            cfg.sourceRect = r.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+            cfg.width = Int(r.width * window.backingScaleFactor)
+            cfg.height = Int(r.height * window.backingScaleFactor)
+            cfg.showsCursor = false
+            let img = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: cfg)
+            write(img, dir.appendingPathComponent("\(name).png"))
+            report("INFO capture \(name): saved")
+        } catch {
+            report("INFO capture \(name): failed (\(error.localizedDescription))")
+        }
     }
 
     private func waitAsync(_ seconds: Double, _ cond: @escaping @MainActor () async -> Bool) async -> Bool {

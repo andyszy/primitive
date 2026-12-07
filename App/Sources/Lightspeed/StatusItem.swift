@@ -12,6 +12,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         ($0, NSMenuItem(title: "Take over ⌘L / ⌘T in \($0.name)", action: #selector(toggleTakeover(_:)), keyEquivalent: ""))
     }
     private let autoSendItem = NSMenuItem(title: "Send Instructions in Claude Automatically", action: #selector(toggleAutoSend), keyEquivalent: "")
+    /// "Open Web Pages In ▸ Chrome / Lightspeed" (`browser.engine`, radio).
+    private let engineItem = NSMenuItem(title: "Open Web Pages In", action: nil, keyEquivalent: "")
+    private lazy var engineChoices: [(BrowserEngine, NSMenuItem)] = BrowserEngine.allCases.map { engine in
+        let item = NSMenuItem(title: engine == .chrome ? "Chrome" : "Lightspeed", action: #selector(chooseEngine(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = engine.rawValue
+        return (engine, item)
+    }
     /// Set by the app delegate once the takeover is running.
     var takeover: AppTakeover?
     private let onShow: () -> Void
@@ -41,7 +49,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         removeChromeItem.target = self
         for (_, item) in takeoverItems { item.target = self }
         autoSendItem.target = self
-        menu.items = [show, grant, loginItem, .separator()] + takeoverItems.map(\.1) + [autoSendItem]
+        let engineMenu = NSMenu()
+        engineMenu.items = engineChoices.map(\.1)
+        engineItem.submenu = engineMenu
+        menu.items = [show, grant, loginItem, .separator()] + takeoverItems.map(\.1) + [autoSendItem, engineItem]
             + [.separator(), chromeItem, removeChromeItem, .separator(), quit]
         item.menu = menu
     }
@@ -52,6 +63,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             item.isEnabled = takeover != nil
         }
         autoSendItem.state = Dispatchers.autoSend ? .on : .off
+        let engine = Browser.engine
+        for (e, item) in engineChoices { item.state = e == engine ? .on : .off }
         if let chrome = ChromeIntegration.source, chrome.isConnected {
             let n = chrome.connectedProfiles.count
             chromeItem.title = "Chrome: connected (\(n) profile\(n == 1 ? "" : "s"))"
@@ -85,6 +98,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func toggleAutoSend() {
         Dispatchers.autoSend.toggle()
         Log.notice("dispatch auto-send: \(Dispatchers.autoSend ? "on" : "off")")
+    }
+
+    @objc private func chooseEngine(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let engine = BrowserEngine(rawValue: raw) else { return }
+        Browser.engine = engine
+        Log.notice("browser engine: \(engine.rawValue)")
     }
 
     @objc private func installChromeHelper() {

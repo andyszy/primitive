@@ -12,6 +12,8 @@ final class LauncherViewModel {
     private(set) var mode: SummonMode = .global
     /// App-level preset on top of the engine (⌘L / ⌘T in Claude).
     private(set) var preset: PanelPreset = .none
+    /// Set when ⌘L / ⌘T came from one of Lightspeed's own page windows.
+    private(set) var origin: PageOrigin = .elsewhere
     private(set) var rows: [ResultRow] = []
     private(set) var counts: [Scope: Int] = [:]
     var selectedIndex = 0 { didSet { if oldValue != selectedIndex { layoutChanged() } } }
@@ -28,6 +30,8 @@ final class LauncherViewModel {
 
     @ObservationIgnored private let registry: SourceRegistry
     @ObservationIgnored var requestHide: () -> Void = {}
+    /// Esc on an empty panel: hide, and give focus back to the page it was summoned from.
+    @ObservationIgnored var requestDismiss: () -> Void = {}
     /// Called whenever `panelHeight` may have changed, so the controller can resize the panel.
     @ObservationIgnored var layoutChanged: () -> Void = {}
     /// The MRU the panel should present with ("where you are now" first). Set by the
@@ -166,6 +170,9 @@ final class LauncherViewModel {
         if case .claudeNewSession(let folder) = preset, scope == .all {
             result = ClaudeModes.newSessionResults(result, text: query, folder: folder)
         }
+        if !preset.isNewSession {
+            result.rows = BrowserRouting.relabel(result.rows, mode: mode, engine: Browser.engine, origin: origin)
+        }
         // Empty query: show the first few in the engine's order, and say how many more there are.
         if empty, !preset.isNewSession, result.rows.count > Self.recentsLimit {
             moreCount = result.rows.count - Self.recentsLimit
@@ -231,7 +238,11 @@ final class LauncherViewModel {
 
     // MARK: show / hide
 
-    func prepareForShow(mode: SummonMode, prefill: String? = nil, snapshot: Snapshot? = nil, preset: PanelPreset = .none) {
+    func prepareForShow(
+        mode: SummonMode, prefill: String? = nil, snapshot: Snapshot? = nil, preset: PanelPreset = .none,
+        origin: PageOrigin = .elsewhere
+    ) {
+        self.origin = origin
         presentationSnapshot = snapshot
         dispatchError = nil
         instructTarget = nil
@@ -271,7 +282,7 @@ final class LauncherViewModel {
         } else if scope != .all {
             setScope(.all)
         } else {
-            requestHide()
+            requestDismiss()
         }
     }
 
@@ -288,7 +299,9 @@ final class LauncherViewModel {
 
     private func activate(_ row: ResultRow, key: ActKey) {
         let item = row.item
-        let plan = ActionPlanner.plan(verb: row.verb, item: item, key: key, supported: registry.supportedActions(for: item))
+        let plan = BrowserRouting.adjust(
+            ActionPlanner.plan(verb: row.verb, item: item, key: key, supported: registry.supportedActions(for: item)),
+            item: item, engine: Browser.engine, origin: origin)
         guard plan != .none else {
             NSSound.beep()
             return
@@ -297,7 +310,7 @@ final class LauncherViewModel {
         // only the app that has it can give it away, so yield before the source activates).
         registry.noteLeavingCurrent()
         requestHide()
-        yieldActivation(toAppFor: item, plan: plan)
+        yieldActivation(toAppFor: item, plan: plan, verb: row.verb, key: key)
         Log.notice("act: \(key) \(row.verb) -> \(plan) on \(item.id.source.rawValue)")
         switch plan {
         case .perform(let action):
@@ -308,26 +321,28 @@ final class LauncherViewModel {
             }
         case .openURL(let url):
             if !(item.kind == .web && item.id.source == .web) { registry.bump(item.id) }
-            ChromeIntegration.open(url, verb: row.verb, key: key, mode: mode)
+            ChromeIntegration.open(url, verb: row.verb, key: key, mode: mode, origin: origin)
         case .none:
             break
         }
     }
 
-    private func yieldActivation(toAppFor item: Item, plan: ActionPlan) {
+    private func yieldActivation(toAppFor item: Item, plan: ActionPlan, verb: Verb, key: ActKey) {
         let bundleID: String? =
             switch plan {
             case .openURL(let url):
-                ChromeIntegration.routesToChrome(url, mode: mode)
-                    ? ChromeIntegration.bundleID
-                    : NSWorkspace.shared.urlForApplication(toOpen: url).flatMap { Bundle(url: $0)?.bundleIdentifier }
+                switch ChromeIntegration.route(url, verb: verb, key: key, mode: mode, origin: origin) {
+                case .lightspeedNewPage, .lightspeedNavigate: nil  // our own window
+                case .chromeCurrentTab, .chromeNewTab: ChromeIntegration.bundleID
+                case .system: NSWorkspace.shared.urlForApplication(toOpen: url).flatMap { Bundle(url: $0)?.bundleIdentifier }
+                }
             default:
                 item.bundleID
                     ?? (item.kind == .session ? RecentsDedupe.claudeBundleID : nil)
                     ?? (item.kind == .tab || item.kind == .history || item.kind == .bookmark ? RecentsDedupe.chromeBundleID : nil)
                     ?? windowOwnerBundleID(item)
             }
-        guard let bundleID else { return }
+        guard let bundleID, bundleID != Bundle.main.bundleIdentifier, bundleID != Browser.bundleID else { return }
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
             NSApp.yieldActivation(to: app)
         } else {

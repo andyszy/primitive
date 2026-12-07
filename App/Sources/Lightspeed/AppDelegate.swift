@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Log.notice("launch pid=\(ProcessInfo.processInfo.processIdentifier) bundle=\(Bundle.main.bundlePath)")
 
+        Browser.shared.persistsSession = !isDebugRun
         registry = SourceRegistry(sources: Composition.makeSources(demo: CommandLine.arguments.contains("--demo")))
         model = LauncherViewModel(registry: registry)
         panel = PanelController(model: model)
@@ -49,6 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         registry.onChange = { [weak model] in model?.catalogChanged() }
         registry.start()
+        Browser.shared.onFocus = { [weak registry] id in registry?.bump(id) }
+        Browser.shared.onSummon = { [weak self] what, page in self?.summon(from: page, what) }
+        Browser.shared.restoreSession()
 
         statusItem = StatusItemController(
             onShow: { [weak self] in self?.summon(.global, start: CACurrentMediaTime()) },
@@ -92,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Browser.shared.prepareForTermination()
         control?.stop()
         registry?.stop()
     }
@@ -162,6 +167,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         panel.show(mode: mode, preset: preset, start: start)
+    }
+
+    /// ⌘L / ⌘T in a Lightspeed page: the panel as that page's address bar, or for a new page.
+    /// Esc gives focus back to the page.
+    func summon(from page: PageWindowController, _ what: Browser.PageSummon) {
+        let start = CACurrentMediaTime()
+        let origin = PageOrigin.lightspeedPage(page.id)
+        switch what {
+        case .addressBar:
+            let url = page.currentURL
+            panel.show(mode: .chromeAddressBar(currentURL: url), prefill: url?.absoluteString, start: start,
+                       origin: origin, returnFocusTo: page.window)
+        case .newPage:
+            panel.show(mode: .chromeNewTab, start: start, origin: origin, returnFocusTo: page.window)
+        }
     }
 
     // MARK: debug

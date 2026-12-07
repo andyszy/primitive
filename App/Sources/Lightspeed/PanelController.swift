@@ -103,6 +103,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { self?.handleKey(event) ?? false }
         }
         model.requestHide = { [weak self] in self?.hide() }
+        model.requestDismiss = { [weak self] in self?.dismiss() }
         model.layoutChanged = { [weak self] in self?.layoutChanged() }
         // Displays come and go (external monitor): re-place a visible panel on the mouse's
         // screen. Nothing caches a frame between shows; every show measures afresh.
@@ -138,12 +139,19 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// Supplies "where the user is now" for flip-to-previous (set by the app delegate).
     var presentationSnapshot: (PanelPreset) -> Snapshot? = { _ in nil }
 
-    func show(mode: SummonMode, prefill: String? = nil, preset: PanelPreset = .none, start: CFTimeInterval, takeKey: Bool = true) {
+    /// The page window to give focus back to on Esc (set when summoned from a page).
+    private weak var returnFocusTo: NSWindow?
+
+    func show(
+        mode: SummonMode, prefill: String? = nil, preset: PanelPreset = .none, start: CFTimeInterval, takeKey: Bool = true,
+        origin: PageOrigin = .elsewhere, returnFocusTo: NSWindow? = nil
+    ) {
         showStart = start
+        self.returnFocusTo = returnFocusTo
         signpostState = Log.signposter.beginInterval("show")
         // Size before ordering front: no first-frame resize.
         adoptScreenUnderMouse()
-        model.prepareForShow(mode: mode, prefill: prefill, snapshot: presentationSnapshot(preset), preset: preset)
+        model.prepareForShow(mode: mode, prefill: prefill, snapshot: presentationSnapshot(preset), preset: preset, origin: origin)
         place()
         if takeKey {
             panel.makeKeyAndOrderFront(nil)
@@ -158,8 +166,19 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     func hide() {
+        returnFocusTo = nil
         guard panel.isVisible else { return }
         panel.orderOut(nil)
+    }
+
+    /// Esc: hide, and when summoned from a Lightspeed page, make that page key again.
+    func dismiss() {
+        let back = returnFocusTo
+        hide()
+        if let back, back.isVisible {
+            NSApp.activate(ignoringOtherApps: true)
+            back.makeKeyAndOrderFront(nil)
+        }
     }
 
     func focusField() {
@@ -259,6 +278,13 @@ final class PanelController: NSObject, NSWindowDelegate {
             case kVK_Tab, kVK_UpArrow, kVK_DownArrow: break  // swallowed: no focus moves, no list
             default: return false  // typing goes to the field
             }
+            return true
+        }
+        // ⌘L / ⌘T again while summoned from a page: back to the page (as ⌘L twice does in Chrome).
+        if mods == .command, model.origin.pageID != nil,
+            (Int(e.keyCode) == kVK_ANSI_L && model.mode.isAddressBar) || (Int(e.keyCode) == kVK_ANSI_T && model.mode == .chromeNewTab)
+        {
+            dismiss()
             return true
         }
         switch Int(e.keyCode) {

@@ -119,7 +119,26 @@ actor ControlCommands {
         // chrome versions | where <tabId> | open <url> [--with <anchorTabId>] | group | ungroup | close | reload-helpers
         if args == ["dispatch", "status"] { return await MainActor.run { AdoptionWatcher.shared.statusText() } }
         if args.first == "dispatch", args.dropFirst().first == "test-tab" { return await testTab(Array(args.dropFirst())) }
-        guard args.first == "chrome" else { return "error: unknown command (try: chrome versions, dispatch status)" }
+        // browser status | close-all: Lightspeed's own pages (counts only).
+        if args == ["browser", "status"] {
+            return await MainActor.run {
+                let b = Browser.shared
+                return "engine=\(Browser.engine.rawValue) pages=\(b.pages.count) key=\(b.keyPage != nil) savedSession=\((UserDefaults.standard.data(forKey: Browser.sessionKey).flatMap { try? JSONDecoder().decode([SavedPage].self, from: $0) })?.count ?? 0)"
+            }
+        }
+        if args.count == 3, args[0] == "browser", args[1] == "open", let url = URL(string: args[2]),
+            ["http", "https"].contains(url.scheme ?? "")
+        {
+            return await MainActor.run { "opened=1 page=\(Browser.shared.open(url, activate: false).id.prefix(8))" }
+        }
+        if args == ["browser", "close-all"] {
+            return await MainActor.run {
+                let n = Browser.shared.pages.count
+                Browser.shared.closeAll()
+                return "closed=\(n)"
+            }
+        }
+        guard args.first == "chrome" else { return "error: unknown command (try: chrome versions, dispatch status, browser status)" }
         guard let chrome = Composition.chromeSource else { return "error: Chrome source not running" }
         let rest = Array(args.dropFirst())
         // Stable numbering (by profile id), since labels can repeat ("Chrome") and the

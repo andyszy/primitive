@@ -69,31 +69,53 @@ enum ChromeIntegration {
 
     // MARK: URL routing
 
-    /// Whether an http(s) URL from the panel should go to Chrome rather than the default browser.
-    static func routesToChrome(_ url: URL, mode: SummonMode) -> Bool {
-        guard let source, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
-        return mode != .global || source.isConnected
+    /// Where an http(s) URL from the panel goes: Chrome, a Lightspeed page, or the system
+    /// (see BrowserRouting.route for the rules; `browser.engine` picks Chrome or Lightspeed).
+    static func route(_ url: URL, verb: Verb, key: ActKey, mode: SummonMode, origin: PageOrigin) -> URLRoute {
+        BrowserRouting.route(
+            url, verb: verb, key: key, mode: mode, engine: Browser.engine, origin: origin,
+            chromeAvailable: source != nil, chromeConnected: source?.isConnected ?? false)
     }
 
-    /// Opens `url` for a row: in the current tab (⌘L mode, Go/Reload), in a new Chrome tab, or
-    /// with NSWorkspace when Chrome isn't the target. Failures fall back to NSWorkspace.
-    static func open(_ url: URL, verb: Verb, key: ActKey, mode: SummonMode) {
-        guard let source, routesToChrome(url, mode: mode) else {
+    /// Whether an http(s) URL from the panel should go to Chrome (engine `chrome`, from elsewhere).
+    static func routesToChrome(_ url: URL, mode: SummonMode) -> Bool {
+        route(url, verb: .open, key: .primary, mode: mode, origin: .elsewhere).opensInChrome
+    }
+
+    /// Opens `url` for a row: in the current tab or page (⌘L mode, Go/Reload), in a new Chrome
+    /// tab or Lightspeed page, or with NSWorkspace. Chrome failures fall back to NSWorkspace.
+    static func open(_ url: URL, verb: Verb, key: ActKey, mode: SummonMode, origin: PageOrigin = .elsewhere) {
+        let route = route(url, verb: verb, key: key, mode: mode, origin: origin)
+        switch route {
+        case .system:
             NSWorkspace.shared.open(url)
-            return
-        }
-        let inCurrentTab = key == .primary && mode.isAddressBar && (verb == .goInCurrentTab || verb == .reload)
-        Task {
-            do {
-                if inCurrentTab {
-                    try await source.navigateCurrentTab(to: url)
-                } else {
-                    try await source.openTab(url)
-                }
-                Log.notice("chrome: \(inCurrentTab ? "navigated current tab" : "opened tab") (\(verb))")
-            } catch {
-                Log.error("chrome: routing failed (\(error)); opening with NSWorkspace")
+        case .lightspeedNewPage:
+            Browser.shared.open(url)
+            Log.notice("browser: routed to a new page (\(verb))")
+        case .lightspeedNavigate(let pageID):
+            if Browser.shared.navigate(pageID: pageID, to: url) {
+                Log.notice("browser: navigated the current page (\(verb))")
+            } else {
+                Browser.shared.open(url)
+            }
+        case .chromeCurrentTab, .chromeNewTab:
+            guard let source else {
                 NSWorkspace.shared.open(url)
+                return
+            }
+            let inCurrentTab = route == .chromeCurrentTab
+            Task {
+                do {
+                    if inCurrentTab {
+                        try await source.navigateCurrentTab(to: url)
+                    } else {
+                        try await source.openTab(url)
+                    }
+                    Log.notice("chrome: \(inCurrentTab ? "navigated current tab" : "opened tab") (\(verb))")
+                } catch {
+                    Log.error("chrome: routing failed (\(error)); opening with NSWorkspace")
+                    NSWorkspace.shared.open(url)
+                }
             }
         }
     }

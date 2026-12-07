@@ -17,7 +17,7 @@ enum Composition {
     /// The Chrome source, kept for summon modes, tab routing, favicons and the menu status.
     nonisolated(unsafe) static var chromeSource: ChromeSource?
 
-    static func makeSources(demo: Bool) -> [any Source] {
+    @MainActor static func makeSources(demo: Bool) -> [any Source] {
         if demo { return [DemoSource()] }
         let windows = WindowsSource()
         windowsSource = windows
@@ -31,6 +31,7 @@ enum Composition {
             AppsSource(),
             windows,
             chrome,  // tabs, history, bookmarks (extension), AppleScript tabs as a fallback
+            Browser.shared.source,  // Lightspeed's own pages, in both engine modes
         ]
     }
 }
@@ -204,9 +205,11 @@ final class SourceRegistry {
     /// The item the user is on now: the frontmost app's focused window if we have it,
     /// else that app's item. Nil when Lightspeed itself is frontmost or nothing matches.
     func currentItemID() -> ItemID? {
-        guard let front = NSWorkspace.shared.frontmostApplication,
-            front.bundleIdentifier != Bundle.main.bundleIdentifier
-        else { return nil }
+        guard let front = NSWorkspace.shared.frontmostApplication else { return nil }
+        if front.bundleIdentifier == Bundle.main.bundleIdentifier {
+            // One of Lightspeed's own pages, when it is the key window.
+            return Browser.shared.keyPage?.itemID
+        }
         let prefix = "\(front.processIdentifier):"
         if let w = latest[.windows]?.filter({ $0.id.key.hasPrefix(prefix) })
             .max(by: { ($0.lastUsed ?? .distantPast) < ($1.lastUsed ?? .distantPast) })
@@ -305,7 +308,8 @@ final class SourceRegistry {
             let snap = Snapshot(items: items, mru: mru)
             var tabs = false, sessions = false, waiting = 0
             for it in items {
-                if it.kind == .tab { tabs = true }
+                // Chrome tabs only: they decide whether Chrome window rows are redundant.
+                if it.kind == .tab, it.id.source != .browser { tabs = true }
                 if it.kind == .session {
                     sessions = true
                     if it.status == .waiting { waiting += 1 }

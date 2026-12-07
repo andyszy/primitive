@@ -80,7 +80,8 @@ struct ClaudeAppDispatcher: ClaudeDispatcher {
         // Note the tab's profile's groups before Claude can make its own.
         let key = ChromeTabKey.parse(request.target.id.key)
         var watched: Int?
-        if request.target.kind == .tab, let adoption, let pid = key.profileID, let tab = key.tabID {
+        // Chrome tabs only: Lightspeed's own pages have no adoption watcher.
+        if request.target.kind == .tab, request.target.id.source == .chrome, let adoption, let pid = key.profileID, let tab = key.tabID {
             await adoption.watch(profileID: pid, tabId: tab)
             watched = tab
         }
@@ -127,6 +128,11 @@ enum Dispatchers {
     /// Facts the Item lacks: Chrome's tab/window ids and profile, the owning app.
     @MainActor static func context(for item: Item) -> DispatchContext {
         var c = DispatchContext()
+        if item.id.source == .browser {
+            // A Lightspeed page: the URL and title are all the prompt uses.
+            c.bundleID = item.bundleID
+            return c
+        }
         switch item.kind {
         case .tab:
             let key = ChromeTabKey.parse(item.id.key)
