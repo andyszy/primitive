@@ -19,14 +19,14 @@ PAGES = {
     NAME='Aleph',
     ABOUT_TITLE='Why aleph',
     ABOUT='\n'.join([
-      '        <p class="first">The name comes from the first letter of the Phoenician alphabet, the ancestor of our A and the Greek alpha, and the icon is that letter turned to point forward. Andy\'s thinking is that language is the most basic tool people have for thought and action, and AI now makes it possible to run a computer with it directly. Aleph is a primitive for your Mac.</p>',
+      '        <p class="first">The name comes from the first letter of the Phoenician alphabet, the ancestor of our A and the Greek alpha, and the icon is that letter turned to point forward. Language is the oldest tool people have for thinking and getting things done, and now that AI understands it, you can run your whole computer by typing what you want. Aleph is a primitive for your Mac.</p>',
       passion('Aleph'), GIVE]),
   ),
   'primitive.html': dict(
     NAME='Primitive',
     ABOUT_TITLE='Why Primitive',
     ABOUT='\n'.join([
-      '        <p class="first">A primitive is the smallest building block a system gives you, the piece everything else gets made from. The icon is aleph, the first letter of the Phoenician alphabet and the ancestor of our A and the Greek alpha, turned to point forward. Facing that way, it even passes for a P. Andy\'s thinking is that language is the most basic tool people have for thought and action, and AI now makes it possible to run a computer with it directly. Primitive is that building block for your Mac.</p>',
+      '        <p class="first">A primitive is the smallest building block a system gives you, the piece everything else gets made from. The icon is aleph, the first letter of the Phoenician alphabet and the ancestor of our A and the Greek alpha, turned to point forward. Facing that way, it even passes for a P. Language is the oldest tool people have for thinking and getting things done, and now that AI understands it, you can run your whole computer by typing what you want. Primitive is that building block for your Mac.</p>',
       passion('Primitive'), GIVE]),
   ),
 }

@@ -104,7 +104,7 @@ h1 i{font-style:normal;font-weight:700;color:var(--accent)}
 .kc{display:flex;gap:7px;flex:none;width:170px}
 .key{position:relative;height:54px;min-width:54px;border-radius:9px;background:linear-gradient(180deg,var(--cap-top),var(--cap-bot));border:1px solid var(--key-edge);box-shadow:inset 0 -3px 0 rgba(52,36,20,0.07), var(--cap-shadow);color:var(--text);font:500 21px/1 var(--sans);display:flex;align-items:center;justify-content:center}
 .key.mod{width:58px;align-items:stretch;justify-content:stretch}
-.key.mod .g{position:absolute;right:8px;top:7px;font-size:15px}
+.key.mod .g{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px}
 .key.mod .w{position:absolute;left:8px;bottom:7px;font-size:10.5px;letter-spacing:.02em;color:var(--text2)}
 .key.space{width:105px;font-size:12px;color:var(--text2);align-items:flex-end;padding-bottom:9px}
 .combo p{margin:0;font-size:15px;line-height:1.4;color:var(--text2)}
@@ -446,15 +446,15 @@ footer .sp{flex:1}
     <div class="slab" role="group" aria-labelledby="mm">
       <h2 id="mm">Muscle memory included</h2>
       <div class="combo">
-        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span><span class="w">command</span></span><span class="key space">space</span></div>
+        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span></span><span class="key space">space</span></div>
         <p><b>⌘ Space</b>Opens it from anywhere.</p>
       </div>
       <div class="combo">
-        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span><span class="w">command</span></span><span class="key">T</span></div>
+        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span></span><span class="key">T</span></div>
         <p><b>⌘ T</b>The new-tab key, in any app.</p>
       </div>
       <div class="combo">
-        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span><span class="w">command</span></span><span class="key">L</span></div>
+        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span></span><span class="key">L</span></div>
         <p><b>⌘ L</b>The address-bar key, in any app.</p>
       </div>
     </div>
@@ -597,7 +597,7 @@ $ <span class="d">▍</span></pre>
       <img src="aleph-mark-256.png" width="150" height="150" alt="Aleph app icon: a cream Phoenician aleph pointing right on a terracotta rounded square">
       <div>
         <h2>Why aleph</h2>
-        <p class="first">The name comes from the first letter of the Phoenician alphabet, the ancestor of our A and the Greek alpha, and the icon is that letter turned to point forward. Andy's thinking is that language is the most basic tool people have for thought and action, and AI now makes it possible to run a computer with it directly. Aleph is a primitive for your Mac.</p>
+        <p class="first">The name comes from the first letter of the Phoenician alphabet, the ancestor of our A and the Greek alpha, and the icon is that letter turned to point forward. Language is the oldest tool people have for thinking and getting things done, and now that AI understands it, you can run your whole computer by typing what you want. Aleph is a primitive for your Mac.</p>
         <p>Aleph is a passion project of Andy Szybalski, the designer of Google Street View and Uber Eats. He built it once his Chrome profiles and Claude sessions had multiplied to the point where finding a window took longer than the work he opened it for.</p>
         <p>It's free. If it saves you some hunting and you'd like to say thanks, please <a href="https://tradewinds.school/give">give to Tradewinds School</a>, a school for gifted kids in Honolulu and Andy's main passion project.</p>
       </div>
