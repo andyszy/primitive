@@ -314,17 +314,6 @@ private struct RowView: View {
                     .font(.system(size: 12)).monospacedDigit()
                     .foregroundStyle(tertiary)
             }
-            if selected {
-                HStack(spacing: 5) {
-                    Text(model.verbLabel(row))
-                    Text("↵")
-                        .font(.system(size: 11))
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(Color.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 4))
-                }
-                .font(.system(size: 12))
-                .foregroundStyle(Color.white.opacity(0.85))
-            }
         }
         .padding(.horizontal, 10)
         .frame(height: showsDetail ? LauncherViewModel.Metrics.tallRow : LauncherViewModel.Metrics.row)
