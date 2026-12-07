@@ -33,8 +33,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.onInstallChromeHelper = onInstallChromeHelper
         super.init()
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Lightspeed")
+            // The aleph template image (falls back to a bolt in builds without it).
+            let image = NSImage(named: "MenuBarIcon")
+                ?? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Lightspeed")
             image?.isTemplate = true
+            image?.size = NSSize(width: 18, height: 18)
+            image?.accessibilityDescription = "Lightspeed"
             button.image = image
         }
         let menu = NSMenu()
