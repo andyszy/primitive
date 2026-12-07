@@ -29,6 +29,9 @@ final class LauncherViewModel {
 
     /// Set when ⌘Space could not be used and Lightspeed fell back to another combo.
     var hotkeyFallback: KeyCombo? { didSet { layoutChanged() } }
+    /// Set by the app delegate: once Spotlight lets go of ⌘Space, make sure Lightspeed holds it.
+    /// Returns true when ⌘Space is Lightspeed's.
+    @ObservationIgnored var claimCommandSpace: () -> Bool = { false }
     var accessibilityNeeded = false { didSet { if oldValue != accessibilityNeeded { layoutChanged() } } }
     private(set) var waitingCount = 0
 
@@ -260,8 +263,7 @@ final class LauncherViewModel {
         scope = preset.scope == .thisApp && thisApp == nil ? .all : preset.scope
         // Every summon starts fresh (or from the prefill), so ⌘Space ↵ always flips back.
         query = prefill ?? ""
-        let needsAX = !AXIsProcessTrusted() || (Composition.windowsSource?.needsAccessibility ?? false)
-        if accessibilityNeeded != needsAX { accessibilityNeeded = needsAX }
+        refreshNotices()
         waitingCount = registry.waitingCount
         refresh(keepSelection: false)
     }
@@ -436,19 +438,40 @@ final class LauncherViewModel {
 
     // MARK: notices
 
+    /// Re-checks both notices on every show, so a grant or a shortcut change made in System
+    /// Settings clears its notice without a relaunch.
+    private func refreshNotices() {
+        let trusted = AXIsProcessTrusted()
+        if accessibilityNeeded == trusted { accessibilityNeeded = !trusted }
+        // The windows list was read before the grant: read it again now.
+        if trusted, let windows = Composition.windowsSource, windows.needsAccessibility { windows.refreshSoon() }
+        if hotkeyFallback != nil, !SpotlightShortcut.ownsCommandSpace(), claimCommandSpace() {
+            hotkeyFallback = nil
+            Log.notice("hotkey: Spotlight let go of ⌘Space; Lightspeed has it now")
+        }
+    }
+
+    /// The notice's button. The first time, macOS shows its own Accessibility prompt (which also
+    /// adds Lightspeed to the list in Settings); after that it opens the Accessibility pane.
+    /// Watches for the grant for up to 10 minutes; each show checks again after that.
     func requestAccessibility() {
+        requestHide()
         Permissions.requestAccessibility()
-        Task { @MainActor in
-            for _ in 0..<120 {
-                try? await Task.sleep(for: .seconds(1))
+        accessibilityWatch?.cancel()
+        accessibilityWatch = Task { @MainActor in
+            for _ in 0..<1200 {
+                try? await Task.sleep(for: .milliseconds(500))
+                if Task.isCancelled { return }
                 if AXIsProcessTrusted() {
                     accessibilityNeeded = false
+                    Composition.windowsSource?.refreshSoon()
                     Log.notice("permissions: accessibility granted")
                     return
                 }
             }
         }
     }
+    @ObservationIgnored private var accessibilityWatch: Task<Void, Never>?
 
     func openKeyboardShortcutsSettings() {
         requestHide()

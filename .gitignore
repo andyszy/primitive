@@ -4,3 +4,8 @@ DerivedData/
 .DS_Store
 *.xcuserstate
 .swiftpm/
+Chrome/store/dist/
+
+# Private launch material
+launch/
+App/dist/

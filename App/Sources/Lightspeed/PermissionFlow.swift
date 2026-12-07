@@ -44,7 +44,7 @@ enum PermissionKind: Int, CaseIterable, Sendable {
 
     var why: String {
         switch self {
-        case .accessibility: "Switch to and raise windows."
+        case .accessibility: "See and switch windows in other apps."
         case .automationChrome: "List and switch Chrome tabs."
         case .automationSystemEvents: "Read window and process details."
         case .appDataChrome: "Read Chrome's profile list."

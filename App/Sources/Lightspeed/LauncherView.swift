@@ -140,13 +140,13 @@ struct LauncherView: View {
         if let combo = model.hotkeyFallback {
             NoticeRow(
                 symbol: "keyboard",
-                text: "⌘Space belongs to Spotlight, so Lightspeed is on \(combo.display) for now.",
+                text: "Spotlight has ⌘Space, so Lightspeed is on \(combo.display). Turn off Spotlight's shortcut to switch.",
                 button: "Keyboard Shortcuts…", action: model.openKeyboardShortcutsSettings)
         }
         if model.accessibilityNeeded {
             NoticeRow(
                 symbol: "hand.raised",
-                text: "Switching to windows needs Accessibility access.",
+                text: "Lightspeed needs Accessibility access to see and switch windows in other apps.",
                 button: "Allow…", action: model.requestAccessibility)
         }
     }

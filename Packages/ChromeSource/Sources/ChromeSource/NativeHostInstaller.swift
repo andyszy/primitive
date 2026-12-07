@@ -7,8 +7,15 @@ import Foundation
 /// after the user has granted access; everything else here is pure and testable.
 public enum NativeHostInstaller {
     public static let hostName = "dev.lightspeed.chrome"
-    /// Fixed by the `key` in Chrome/extension/manifest.json.
+    /// The unpacked (developer) extension. Fixed by the `key` in Chrome/extension/manifest.json.
     public static let extensionID = "oacjclaoelpmehgfcnoiagjalkjkciib"
+    /// The Chrome Web Store listing's ID. Replace the placeholder once the listing exists.
+    public static let storeExtensionID = "STORE_ID_TBD"
+    static let storeIDPlaceholder = "STORE_ID_TBD"
+    /// Every extension allowed to talk to the host: the place to add or remove an ID.
+    public static var allowedExtensionIDs: [String] {
+        [extensionID] + (storeExtensionID == storeIDPlaceholder ? [] : [storeExtensionID])
+    }
     public static let hostExecutableName = "lightspeed-chrome-host"
 
     public struct Manifest: Codable, Equatable, Sendable {
@@ -19,7 +26,7 @@ public enum NativeHostInstaller {
         public var allowed_origins: [String]
     }
 
-    public static func manifest(hostPath: String, extensionIDs: [String] = [extensionID]) -> Manifest {
+    public static func manifest(hostPath: String, extensionIDs: [String] = allowedExtensionIDs) -> Manifest {
         Manifest(
             name: hostName,
             description: "Lightspeed launcher bridge",
@@ -30,7 +37,7 @@ public enum NativeHostInstaller {
     }
 
     /// The manifest as Chrome will read it: pretty-printed, keys sorted, slashes unescaped.
-    public static func manifestData(hostPath: String, extensionIDs: [String] = [extensionID]) -> Data {
+    public static func manifestData(hostPath: String, extensionIDs: [String] = allowedExtensionIDs) -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         var data = (try? encoder.encode(manifest(hostPath: hostPath, extensionIDs: extensionIDs))) ?? Data()
@@ -57,7 +64,7 @@ public enum NativeHostInstaller {
     /// Writes the manifest atomically, creating the folder if needed. Returns the file written.
     @discardableResult
     public static func install(
-        hostPath: String, directory: URL = manifestDirectory(), extensionIDs: [String] = [extensionID]
+        hostPath: String, directory: URL = manifestDirectory(), extensionIDs: [String] = allowedExtensionIDs
     ) throws -> URL {
         precondition(hostPath.hasPrefix("/"), "Chrome needs an absolute host path on macOS")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -68,7 +75,7 @@ public enum NativeHostInstaller {
 
     /// True when the manifest on disk is exactly what `install` would write.
     public static func isInstalled(
-        hostPath: String, directory: URL = manifestDirectory(), extensionIDs: [String] = [extensionID]
+        hostPath: String, directory: URL = manifestDirectory(), extensionIDs: [String] = allowedExtensionIDs
     ) -> Bool {
         guard let data = try? Data(contentsOf: manifestURL(in: directory)) else { return false }
         return data == manifestData(hostPath: hostPath, extensionIDs: extensionIDs)

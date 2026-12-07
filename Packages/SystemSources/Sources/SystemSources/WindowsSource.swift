@@ -92,6 +92,9 @@ public final class WindowsSource: Source, @unchecked Sendable {
 
     public func supportedActions(for item: Item) -> [ActionKind] { [.activate, .close] }
 
+    /// Reads the windows again shortly (debounced). Used right after Accessibility is granted.
+    public func refreshSoon() { schedule() }
+
     public func perform(_ action: ActionKind, on item: Item) async throws {
         if action == .close { return try await close(item) }
         guard action == .activate else { throw SourceError.unsupported(action) }

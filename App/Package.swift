@@ -14,6 +14,7 @@ let package = Package(
         .package(path: "../Packages/SystemSources"),
         .package(path: "../Packages/ChromeSource"),
         .package(path: "../Packages/AgentAppSources"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
     ],
     targets: [
         .target(
@@ -35,8 +36,10 @@ let package = Package(
                 .product(name: "ChromeSource", package: "ChromeSource"),
                 .product(name: "ChromeWire", package: "ChromeSource"),
                 .product(name: "AgentAppSources", package: "AgentAppSources"),
+                .product(name: "Sparkle", package: "Sparkle"),
             ],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         // Debug CLI for the running app (see ControlServer.swift).
         .executableTarget(

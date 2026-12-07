@@ -24,6 +24,21 @@ import Testing
         #expect(text == Self.expected)
     }
 
+    @Test func allowedOriginsSkipThePlaceholderStoreID() {
+        let ids = NativeHostInstaller.allowedExtensionIDs
+        #expect(ids.first == NativeHostInstaller.extensionID)
+        #expect(!ids.contains(NativeHostInstaller.storeIDPlaceholder))
+        if NativeHostInstaller.storeExtensionID != NativeHostInstaller.storeIDPlaceholder {
+            #expect(ids.contains(NativeHostInstaller.storeExtensionID))
+        }
+        #expect(NativeHostInstaller.manifest(hostPath: "/x").allowed_origins == ids.map { "chrome-extension://\($0)/" })
+    }
+
+    @Test func manifestListsEveryAllowedExtension() {
+        let m = NativeHostInstaller.manifest(hostPath: "/x", extensionIDs: ["aaaa", "bbbb"])
+        #expect(m.allowed_origins == ["chrome-extension://aaaa/", "chrome-extension://bbbb/"])
+    }
+
     @Test func manifestDirectoryIsChromesUserFolder() {
         #expect(
             NativeHostInstaller.manifestDirectory(home: "/Users/me").path

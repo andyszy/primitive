@@ -44,7 +44,7 @@ function cleanLabel(label, fallback) {
 }
 
 // The Google account this Chrome profile is signed in to, so two profiles' tabs can be told
-// apart ("sam@acme.dev" vs "sam@gmail.com"). Empty when not signed in.
+// apart ("sam@acme.dev" vs "sam@example.com"). Empty when not signed in.
 async function profileEmail() {
   try {
     if (!chrome.identity || !chrome.identity.getProfileUserInfo) return '';

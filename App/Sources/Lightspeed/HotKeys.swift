@@ -81,6 +81,8 @@ enum SpotlightShortcut {
     /// True when Spotlight's shortcut is enabled and bound to ⌘Space, including the default
     /// case where the user never touched it (no entry in the plist).
     static func ownsCommandSpace() -> Bool {
+        // Re-read from disk: the user may have changed it in System Settings since launch.
+        CFPreferencesAppSynchronize("com.apple.symbolichotkeys" as CFString)
         guard
             let all = CFPreferencesCopyAppValue(
                 "AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString) as? [String: Any],
