@@ -321,11 +321,7 @@ final class LauncherViewModel {
     /// The ⌘⌫ hint: what closing means for this row.
     func closeLabel(_ row: ResultRow) -> String? {
         guard canClose(row) else { return nil }
-        switch row.item.kind {
-        case .app: return "Quit"
-        case .session: return "Archive"
-        default: return "Close"
-        }
+        return row.item.kind == .app ? "Quit" : "Close"
     }
 
     /// ⌘⌫: close the selected item where it lives (tab, window, page; quit an app). The panel
