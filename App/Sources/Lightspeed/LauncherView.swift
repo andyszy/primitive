@@ -62,6 +62,7 @@ struct LauncherView: View {
     private var placeholder: String {
         if model.isInstructing { return "Tell Claude what to do with this…" }
         if model.preset.isNewSession { return "New session: describe the task, or search" }
+        if model.scope == .thisApp { return "Search \(model.title(for: .thisApp)) windows…" }
         if model.scope != .all { return "Search \(model.scope.title.lowercased())…" }
         return model.mode == .chromeNewTab ? "Search or type a URL" : "Search tabs, Claude, windows, apps, or type a URL"
     }
@@ -70,9 +71,9 @@ struct LauncherView: View {
 
     private var chipRow: some View {
         HStack(spacing: 4) {
-            ForEach(Scope.allCases) { s in
+            ForEach(model.visibleScopes) { s in
                 Chip(
-                    scope: s, count: model.counts[s] ?? 0, isOn: model.scope == s,
+                    scope: s, title: model.title(for: s), count: model.counts[s] ?? 0, isOn: model.scope == s,
                     waiting: s == .claude ? model.waitingCount : 0
                 )
                 .onTapGesture { model.setScope(s) }
@@ -161,7 +162,7 @@ struct LauncherView: View {
                 case .chromeNewTab: "Lightspeed · from ⌘T"
                 }
             } else {
-                "\(resultCount) result\(resultCount == 1 ? "" : "s")\(model.scope == .all ? "" : " in \(model.scope.title)")"
+                "\(resultCount) result\(resultCount == 1 ? "" : "s")\(model.scope == .all ? "" :  " in \(model.title(for: model.scope))")"
             }
         if model.isInstructing {
             return AnyView(HStack(spacing: 14) {
@@ -201,13 +202,14 @@ struct LauncherView: View {
 
 private struct Chip: View {
     let scope: Scope
+    let title: String
     let count: Int
     let isOn: Bool
     let waiting: Int
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(scope.title).font(.system(size: 12, weight: .medium))
+            Text(title).font(.system(size: 12, weight: .medium))
             if scope != .all {
                 Text("\(count)").font(.system(size: 12)).monospacedDigit()
                     .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor.opacity(0.75)) : AnyShapeStyle(.tertiary))

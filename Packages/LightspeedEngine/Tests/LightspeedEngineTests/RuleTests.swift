@@ -343,3 +343,30 @@ import Testing
         #expect(c[.apps] == 0)
     }
 }
+
+// MARK: - This-app scope
+
+@Suite("This-app scope") struct ThisAppScopeTests {
+    func withApp(_ title: String, _ kind: ItemKind, _ bundleID: String?) -> Item {
+        var i = item(title, kind: kind)
+        i.bundleID = bundleID
+        return i
+    }
+
+    @Test func onlyTheSummoningAppsWindowsAndPages() {
+        let s = Snapshot(items: [
+            withApp("Downloads", .window, "com.apple.finder"),
+            withApp("Documents", .window, "com.apple.finder"),
+            withApp("Finder", .app, "com.apple.finder"),
+            withApp("zsh", .window, "com.apple.Terminal"),
+        ])
+        let q = Query(text: "", scope: .thisApp, now: now, appBundleID: "com.apple.finder")
+        let r = search(q, in: s)
+        #expect(Set(r.itemTitles) == ["Downloads", "Documents"])
+        #expect(r.counts[.thisApp] == 2)
+        let typed = search(Query(text: "doc", scope: .thisApp, now: now, appBundleID: "com.apple.finder"), in: s)
+        #expect(typed.itemTitles == ["Documents"])
+        // No app named: the scope is empty.
+        #expect(run("", s, scope: .thisApp).itemRows.isEmpty)
+    }
+}

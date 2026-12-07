@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .claudeSwitch: self?.summon(.global, preset: .claudeSwitch, start: start)
                 case .claudeNewSession: self?.summon(.global, preset: .claudeNewSession(folder: nil), start: start)
                 case .global: self?.summon(.global, start: start)
+                case .thisApp: self?.summon(.global, preset: .thisApp, start: start)
                 }
             }
             takeover.start()

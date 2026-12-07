@@ -48,8 +48,21 @@ import Testing
         #expect(TakeoverApp.app(for: "com.apple.finder")?.kind == .plain)
         #expect(TakeoverApp.app(for: "com.apple.Terminal")?.defaultOn == true)
         #expect(TakeoverApp.app(for: "com.apple.Safari") == nil)
-        #expect(TakeoverApp.chrome.hasAppScope && TakeoverApp.claude.hasAppScope && !TakeoverApp.finder.hasAppScope)
-        #expect(TakeoverApp.finder.menuTitle == "Take over ⌘L / ⌘T in Finder")
+        #expect(TakeoverApp.finder.menuTitle == "Take over ⌘L / ⌘T / ⇧⌘A in Finder")
+    }
+
+    @Test func takeoverResolves() {
+        let off: (TakeoverApp) -> Bool = { _ in false }
+        // Every app on: any app but Lightspeed, listed apps keep their own kind.
+        #expect(TakeoverApp.resolve(bundleID: "com.apple.Preview", name: "Preview", everywhere: true, isEnabled: off)?.kind == .plain)
+        #expect(TakeoverApp.resolve(bundleID: "com.google.Chrome", name: "Google Chrome", everywhere: true, isEnabled: off) == .chrome)
+        #expect(TakeoverApp.resolve(bundleID: "dev.lightspeed.app", name: "Lightspeed", everywhere: true, isEnabled: off) == nil)
+        #expect(TakeoverApp.resolve(bundleID: nil, name: nil, everywhere: true, isEnabled: off) == nil)
+        // Every app off: only listed apps whose own switch is on.
+        #expect(TakeoverApp.resolve(bundleID: "com.apple.Preview", name: "Preview", everywhere: false, isEnabled: { _ in true }) == nil)
+        #expect(TakeoverApp.resolve(bundleID: "com.google.Chrome", name: "Chrome", everywhere: false, isEnabled: off) == nil)
+        #expect(TakeoverApp.resolve(bundleID: "com.anthropic.claudefordesktop", name: "Claude", everywhere: false, isEnabled: { $0 == .claude }) == .claude)
+        #expect(PanelPreset.thisApp.scope == .thisApp)
     }
 
     @Test func presetScopes() {

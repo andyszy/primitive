@@ -14,6 +14,9 @@ final class LauncherViewModel {
     private(set) var preset: PanelPreset = .none
     /// Set when ⌘L / ⌘T came from one of Lightspeed's own page windows.
     private(set) var origin: PageOrigin = .elsewhere
+    /// The app the panel was summoned over, when it has no scope of its own (not Chrome,
+    /// Claude or Lightspeed): drives the "this app" chip, titled with the app's name.
+    private(set) var thisApp: (bundleID: String, name: String)?
     private(set) var rows: [ResultRow] = []
     private(set) var counts: [Scope: Int] = [:]
     var selectedIndex = 0 { didSet { if oldValue != selectedIndex { layoutChanged() } } }
@@ -162,7 +165,8 @@ final class LauncherViewModel {
         let empty = query.trimmingCharacters(in: .whitespaces).isEmpty
         let snapshot = presentationSnapshot ?? registry.snapshot
         var result = search(
-            Query(text: query, scope: scope, mode: mode, now: Date(), maxRows: empty ? 1000 : Query.defaultMaxRows),
+            Query(text: query, scope: scope, mode: mode, now: Date(), maxRows: empty ? 1000 : Query.defaultMaxRows,
+                  appBundleID: thisApp?.bundleID),
             in: snapshot)
         if empty, scope == .all, !preset.isNewSession {
             result = RecentsDedupe.apply(result, hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
@@ -250,7 +254,8 @@ final class LauncherViewModel {
         catalogDirty = false
         self.mode = mode
         self.preset = preset
-        scope = preset.scope
+        thisApp = Self.thisApp(NSWorkspace.shared.frontmostApplication)
+        scope = preset.scope == .thisApp && thisApp == nil ? .all : preset.scope
         // Every summon starts fresh (or from the prefill), so ⌘Space ↵ always flips back.
         query = prefill ?? ""
         let needsAX = !AXIsProcessTrusted() || (Composition.windowsSource?.needsAccessibility ?? false)
@@ -266,8 +271,20 @@ final class LauncherViewModel {
         selectedIndex = (selectedIndex + delta + rows.count) % rows.count
     }
 
+    /// The chips to show: `.thisApp` only when the panel came up over an app without its own scope.
+    var visibleScopes: [Scope] { Scope.allCases.filter { $0 != .thisApp || thisApp != nil } }
+
+    func title(for s: Scope) -> String { s == .thisApp ? (thisApp?.name ?? s.title) : s.title }
+
+    static func thisApp(_ app: NSRunningApplication?) -> (bundleID: String, name: String)? {
+        guard let app, let bid = app.bundleIdentifier,
+            ![TakeoverApp.chrome.bundleID, TakeoverApp.claude.bundleID, TakeoverApp.ownBundleID].contains(bid)
+        else { return nil }
+        return (bid, app.localizedName ?? bid)
+    }
+
     func setScope(_ s: Scope) {
-        guard s != scope else { return }
+        guard s != scope, visibleScopes.contains(s) else { return }
         scope = s
         refresh(keepSelection: false)
     }

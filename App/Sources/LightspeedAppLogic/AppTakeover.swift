@@ -11,6 +11,8 @@ public enum PanelPreset: Sendable, Equatable {
     case claudeSwitch
     /// ⇧⌘A in Chrome (in place of Chrome's Search Tabs): the Tabs scope.
     case tabs
+    /// ⇧⌘A in any other app: the "this app" scope (that app's windows).
+    case thisApp
     /// ⌘T in Claude: "New Claude session: …" first. `folder` is the frontmost session's project,
     /// only when we know which session is frontmost.
     case claudeNewSession(folder: String?)
@@ -18,7 +20,7 @@ public enum PanelPreset: Sendable, Equatable {
     public var isClaude: Bool {
         switch self {
         case .claudeSwitch, .claudeNewSession: true
-        case .none, .tabs: false
+        case .none, .tabs, .thisApp: false
         }
     }
     /// The scope chip the panel opens on.
@@ -26,13 +28,16 @@ public enum PanelPreset: Sendable, Equatable {
         switch self {
         case .claudeSwitch: .claude
         case .tabs: .tabs
+        case .thisApp: .thisApp
         case .none, .claudeNewSession: .all
         }
     }
     public var isNewSession: Bool { if case .claudeNewSession = self { true } else { false } }
 }
 
-/// The apps whose ⌘L / ⌘T (and, in Chrome and Claude, ⇧⌘A) Lightspeed takes over while they are frontmost.
+/// The apps whose ⌘L / ⌘T / ⇧⌘A Lightspeed takes over while they are frontmost. With the
+/// every-app switch on (the default) that is every app but Lightspeed; otherwise only the listed
+/// apps, each behind its own switch.
 public struct TakeoverApp: Sendable, Equatable {
     /// `plain`: apps whose own ⌘L / ⌘T are expendable (⌘T only makes tabs nobody needs);
     /// both keys just open the panel, as ⌘Space does.
@@ -42,9 +47,23 @@ public struct TakeoverApp: Sendable, Equatable {
     public let kind: Kind
     public let defaultOn: Bool
     public var defaultsKey: String { "takeover.\(bundleID)" }
-    /// ⇧⌘A opens the panel on this app's own scope (Chrome tabs, Claude sessions).
-    public var hasAppScope: Bool { kind != .plain }
-    public var menuTitle: String { "Take over ⌘L / ⌘T\(hasAppScope ? " / ⇧⌘A" : "") in \(name)" }
+    public var menuTitle: String { "Take over ⌘L / ⌘T / ⇧⌘A in \(name)" }
+
+    /// `takeover.everywhere`: take the keys over in every app (on by default).
+    public static let everywhereKey = "takeover.everywhere"
+    public static let everywhereTitle = "Take over ⌘L / ⌘T / ⇧⌘A in Every App"
+    /// Never taken over: Lightspeed's own page windows handle ⌘L / ⌘T themselves.
+    public static let ownBundleID = "dev.lightspeed.app"
+
+    /// The app whose keys to take over, given the frontmost app and the switches.
+    public static func resolve(
+        bundleID: String?, name: String?, everywhere: Bool, isEnabled: (TakeoverApp) -> Bool
+    ) -> TakeoverApp? {
+        guard let bundleID, bundleID != ownBundleID else { return nil }
+        if let listed = app(for: bundleID) { return everywhere || isEnabled(listed) ? listed : nil }
+        guard everywhere else { return nil }
+        return TakeoverApp(bundleID: bundleID, name: name ?? bundleID, kind: .plain, defaultOn: true)
+    }
 
     public static let chrome = TakeoverApp(bundleID: "com.google.Chrome", name: "Chrome", kind: .chrome, defaultOn: false)
     public static let claude = TakeoverApp(bundleID: "com.anthropic.claudefordesktop", name: "Claude", kind: .claude, defaultOn: true)

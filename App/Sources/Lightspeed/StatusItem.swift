@@ -11,6 +11,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let takeoverItems: [(TakeoverApp, NSMenuItem)] = TakeoverApp.all.map {
         ($0, NSMenuItem(title: $0.menuTitle, action: #selector(toggleTakeover(_:)), keyEquivalent: ""))
     }
+    private let everywhereItem = NSMenuItem(title: TakeoverApp.everywhereTitle, action: #selector(toggleEverywhere), keyEquivalent: "")
     private let autoSendItem = NSMenuItem(title: "Send Instructions in Claude Automatically", action: #selector(toggleAutoSend), keyEquivalent: "")
     /// "Open Web Pages In ▸ Chrome / Lightspeed" (`browser.engine`, radio).
     private let engineItem = NSMenuItem(title: "Open Web Pages In", action: nil, keyEquivalent: "")
@@ -47,20 +48,25 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         quit.target = self
         chromeItem.target = self
         removeChromeItem.target = self
-        for (_, item) in takeoverItems { item.target = self }
+        for (_, item) in takeoverItems { item.target = self; item.indentationLevel = 1 }
+        everywhereItem.target = self
         autoSendItem.target = self
         let engineMenu = NSMenu()
         engineMenu.items = engineChoices.map(\.1)
         engineItem.submenu = engineMenu
-        menu.items = [show, grant, loginItem, .separator()] + takeoverItems.map(\.1) + [autoSendItem, engineItem]
+        menu.items = [show, grant, loginItem, .separator()] + [everywhereItem] + takeoverItems.map(\.1) + [autoSendItem, engineItem]
             + [.separator(), chromeItem, removeChromeItem, .separator(), quit]
         item.menu = menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        let everywhere = takeover?.everywhere ?? false
+        everywhereItem.state = everywhere ? .on : .off
+        everywhereItem.isEnabled = takeover != nil
+        // With every app on, the per-app switches are moot: shown on and greyed out.
         for (app, item) in takeoverItems {
-            item.state = (takeover?.isEnabled(app) ?? false) ? .on : .off
-            item.isEnabled = takeover != nil
+            item.state = everywhere || (takeover?.isEnabled(app) ?? false) ? .on : .off
+            item.isEnabled = takeover != nil && !everywhere
         }
         autoSendItem.state = Dispatchers.autoSend ? .on : .off
         let engine = Browser.engine
@@ -93,6 +99,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func toggleTakeover(_ sender: NSMenuItem) {
         guard let takeover, let app = takeoverItems.first(where: { $0.1 === sender })?.0 else { return }
         takeover.setEnabled(app, !takeover.isEnabled(app))
+    }
+
+    @objc private func toggleEverywhere() {
+        guard let takeover else { return }
+        takeover.setEverywhere(!takeover.everywhere)
     }
 
     @objc private func toggleAutoSend() {

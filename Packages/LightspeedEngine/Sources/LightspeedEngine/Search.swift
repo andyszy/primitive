@@ -33,8 +33,10 @@ private func isWebKind(_ kind: ItemKind) -> Bool {
 
 /// Whether an item of `kind` may appear when the chip `scope` is active.
 /// History and bookmarks need typed text, and outside Chrome they only appear in the Web scope.
-private func eligible(_ kind: ItemKind, in scope: Scope, mode: SummonMode, hasText: Bool) -> Bool {
+private func eligible(_ item: Item, in scope: Scope, query: Query, hasText: Bool) -> Bool {
+    let kind = item.kind, mode = query.mode
     guard scope.contains(kind) else { return false }
+    if scope == .thisApp { return query.appBundleID != nil && item.bundleID == query.appBundleID }
     if isWebKind(kind) { return hasText && (mode.isChrome || scope == .web) }
     return true
 }
@@ -46,7 +48,7 @@ private func eligible(_ kind: ItemKind, in scope: Scope, mode: SummonMode, hasTe
 private func recents(_ query: Query, _ index: SnapshotIndex) -> Results {
     func shows(_ i: Int, in scope: Scope) -> Bool {
         let item = index.items[i]
-        guard eligible(item.kind, in: scope, mode: query.mode, hasText: false) else { return false }
+        guard eligible(item, in: scope, query: query, hasText: false) else { return false }
         if scope != .all { return true }
         if index.mruPosition[i] != nil || item.isOpen { return true }
         if let used = item.lastUsed { return query.now.timeIntervalSince(used) <= Query.recentWindow }
@@ -89,7 +91,7 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
     func kept(in scope: Scope) -> [Int] {  // positions into hitIndex
         var members: [Int] = []
         var best: MatchTier?
-        for h in hitIndex.indices where eligible(index.items[hitIndex[h]].kind, in: scope, mode: mode, hasText: true) {
+        for h in hitIndex.indices where eligible(index.items[hitIndex[h]], in: scope, query: query, hasText: true) {
             members.append(h)
             best = max(best ?? hitTier[h], hitTier[h])
         }
@@ -110,7 +112,7 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
     var lead: [ResultRow] = []
     var switchTab: Int?
     if let url = URLText.detect(text) {
-        if mode == .chromeNewTab, query.scope.contains(.tab), let tab = openTab(matching: url, index) {
+        if mode == .chromeNewTab, query.scope == .all || query.scope == .tabs, let tab = openTab(matching: url, index) {
             switchTab = tab
             lead.append(ResultRow(item: index.items[tab], tier: nil, titleMatchRanges: [], verb: .switchToOpenTab))
         }

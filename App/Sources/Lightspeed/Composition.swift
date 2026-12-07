@@ -41,7 +41,7 @@ enum Composition {
 extension Scope: @retroactive Identifiable {
     public var id: Int { Scope.allCases.firstIndex(of: self) ?? 0 }
 
-    /// Chip order is the engine's case order; ⌘1–⌘6 index into it.
+    /// Chip order is the engine's case order; ⌘1–⌘7 index into it (⌘7: this app, when shown).
     static func at(_ index: Int) -> Scope? { allCases.indices.contains(index) ? allCases[index] : nil }
 
     var title: String {
@@ -52,6 +52,7 @@ extension Scope: @retroactive Identifiable {
         case .windows: "Windows"
         case .apps: "Apps"
         case .web: "Web"
+        case .thisApp: "This App"
         }
     }
 }

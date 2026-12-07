@@ -99,7 +99,7 @@ enum SpotlightShortcut {
 
 /// What a taken-over ⌘L / ⌘T asks for.
 enum TakeoverRequest {
-    case chromeAddressBar, chromeNewTab, chromeTabs, claudeSwitch, claudeNewSession, global
+    case chromeAddressBar, chromeNewTab, chromeTabs, claudeSwitch, claudeNewSession, global, thisApp
 }
 
 /// ⌘L / ⌘T while a listed app is frontmost (TakeoverApp.all), each behind its own switch
@@ -119,7 +119,16 @@ final class AppTakeover {
         for app in TakeoverApp.all { defaults[app.defaultsKey] = app.defaultOn }
         // The earlier single switch for Chrome still counts if it was turned on.
         if UserDefaults.standard.bool(forKey: "chromeTakeover") { defaults[TakeoverApp.chrome.defaultsKey] = true }
+        defaults[TakeoverApp.everywhereKey] = true
         UserDefaults.standard.register(defaults: defaults)
+    }
+
+    var everywhere: Bool { UserDefaults.standard.bool(forKey: TakeoverApp.everywhereKey) }
+
+    func setEverywhere(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: TakeoverApp.everywhereKey)
+        Log.notice("takeover: every app \(on ? "on" : "off")")
+        evaluate(NSWorkspace.shared.frontmostApplication)
     }
 
     func isEnabled(_ app: TakeoverApp) -> Bool { UserDefaults.standard.bool(forKey: app.defaultsKey) }
@@ -127,7 +136,7 @@ final class AppTakeover {
     func setEnabled(_ app: TakeoverApp, _ on: Bool) {
         UserDefaults.standard.set(on, forKey: app.defaultsKey)
         Log.notice("takeover: \(app.name) \(on ? "on" : "off")")
-        evaluate(frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        evaluate(NSWorkspace.shared.frontmostApplication)
     }
 
     func start() {
@@ -135,23 +144,24 @@ final class AppTakeover {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            let bid = app?.bundleIdentifier
-            MainActor.assumeIsolated { self?.evaluate(frontmostBundleID: bid) }
+            MainActor.assumeIsolated { self?.evaluate(app) }
         }
-        evaluate(frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
-        Log.notice("takeover: " + TakeoverApp.all.map { "\($0.name) \(isEnabled($0) ? "on" : "off")" }.joined(separator: ", "))
+        evaluate(NSWorkspace.shared.frontmostApplication)
+        Log.notice("takeover: every app \(everywhere ? "on" : "off"); " + TakeoverApp.all.map { "\($0.name) \(isEnabled($0) ? "on" : "off")" }.joined(separator: ", "))
     }
 
     private func requests(for app: TakeoverApp) -> [(KeyCombo, TakeoverRequest)] {
         switch app.kind {
         case .chrome: [(.commandL, .chromeAddressBar), (.commandT, .chromeNewTab), (.commandShiftA, .chromeTabs)]
         case .claude: [(.commandL, .global), (.commandT, .claudeNewSession), (.commandShiftA, .claudeSwitch)]
-        case .plain: [(.commandL, .global), (.commandT, .global)]
+        case .plain: [(.commandL, .global), (.commandT, .global), (.commandShiftA, .thisApp)]
         }
     }
 
-    private func evaluate(frontmostBundleID: String?) {
-        let want = TakeoverApp.app(for: frontmostBundleID).flatMap { isEnabled($0) ? $0 : nil }
+    private func evaluate(_ frontmost: NSRunningApplication?) {
+        let want = TakeoverApp.resolve(
+            bundleID: frontmost?.bundleIdentifier, name: frontmost?.localizedName, everywhere: everywhere,
+            isEnabled: { self.isEnabled($0) })
         guard want != activeApp else { return }
         release()
         guard let app = want else { return }

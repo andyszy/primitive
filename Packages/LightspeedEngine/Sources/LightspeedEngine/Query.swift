@@ -27,8 +27,12 @@ public enum Scope: Hashable, Sendable, CaseIterable {
     case apps
     /// History, bookmarks and synthetic web rows.
     case web
+    /// Windows and pages of the app the panel was summoned over (`Query.appBundleID`).
+    /// Empty when the query names no app.
+    case thisApp
 
-    /// True when an item of `kind` belongs to this scope.
+    /// True when an item of `kind` can belong to this scope. For `.thisApp` the item's
+    /// `bundleID` must also match `Query.appBundleID`.
     public func contains(_ kind: ItemKind) -> Bool {
         switch self {
         case .all: true
@@ -37,6 +41,7 @@ public enum Scope: Hashable, Sendable, CaseIterable {
         case .windows: kind == .window
         case .apps: kind == .app
         case .web: kind == .history || kind == .bookmark || kind == .web
+        case .thisApp: kind == .window || kind == .tab
         }
     }
 }
@@ -49,6 +54,8 @@ public struct Query: Hashable, Sendable {
     public var now: Date
     /// Most item rows returned (synthetic rows such as "Ask Claude" are extra).
     public var maxRows: Int
+    /// The app the panel was summoned over, for the `.thisApp` scope.
+    public var appBundleID: String?
 
     public static let defaultMaxRows = 50
     /// With an empty query, items used within this window count as "recently used".
@@ -59,8 +66,10 @@ public struct Query: Hashable, Sendable {
         scope: Scope = .all,
         mode: SummonMode = .global,
         now: Date,
-        maxRows: Int = Query.defaultMaxRows
+        maxRows: Int = Query.defaultMaxRows,
+        appBundleID: String? = nil
     ) {
+        self.appBundleID = appBundleID
         self.text = text
         self.scope = scope
         self.mode = mode
