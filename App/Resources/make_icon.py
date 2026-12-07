@@ -223,6 +223,12 @@ VARIANTS = {
         ink=hexrgb("F7EAD3"), weight=0.140, height=0.52,
         glyph_shadow=0.22, grain=3.0, sheen=0.04,
     ),
+    "E": dict(
+        desc="white aleph on international orange",
+        top=hexrgb("FF5F1F"), bottom=hexrgb("EA4300"),
+        ink=(255, 255, 255), weight=0.140, height=0.52,
+        glyph_shadow=0.20, sheen=0.05,
+    ),
     "D": dict(
         desc="cream aleph on a graphite keycap",
         top=hexrgb("2B2D33"), bottom=hexrgb("16171A"),
