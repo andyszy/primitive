@@ -6,7 +6,7 @@ extension SourceID {
     public static let copilot: SourceID = "copilot"
 }
 
-private func tilde(_ path: String?, home: String) -> String? {
+func tilde(_ path: String?, home: String) -> String? {
     guard let path, !path.isEmpty else { return nil }
     return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
 }
@@ -127,9 +127,10 @@ public enum CopilotSessions {
     public static func openURL(_ item: Item) -> URL? { URL(string: "ghapp://sessions/" + item.id.key) }
 }
 
-/// Both sources, for the app's composition.
+/// Every source in this package (sessions and documents), for the app's composition.
 public enum AgentAppSources {
     public static func all() -> [AgentAppSessionSource] {
         [AgentAppSessionSource(ChatGPTSessions.config()), AgentAppSessionSource(CopilotSessions.config())]
+            + AppDocumentSources.configs().map { AgentAppSessionSource($0) }
     }
 }

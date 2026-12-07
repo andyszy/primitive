@@ -33,8 +33,18 @@ enum SQLiteReader {
     }
 
     static func query(_ path: String, _ sql: String) throws -> [Row] {
+        let base = "file:" + (path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path)
+        do {
+            return try run(base + "?mode=ro", sql)
+        } catch let failure as Failure where failure.code == SQLITE_CANTOPEN && !FileManager.default.fileExists(atPath: path + "-wal") {
+            // A WAL-mode database whose app isn't running has no -wal/-shm, and a read-only
+            // connection can't create them. With no writer the file is stable: read it as immutable.
+            return try run(base + "?mode=ro&immutable=1", sql)
+        }
+    }
+
+    private static func run(_ uri: String, _ sql: String) throws -> [Row] {
         var db: OpaquePointer?
-        let uri = "file:" + (path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path) + "?mode=ro"
         let rc = sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil)
         defer { sqlite3_close_v2(db) }
         guard rc == SQLITE_OK, let db else {

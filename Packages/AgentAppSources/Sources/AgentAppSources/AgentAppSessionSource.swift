@@ -13,6 +13,11 @@ public struct AgentAppConfig: Sendable {
     public var load: @Sendable () throws -> [Item]
     /// The link that opens a session in its app.
     public var openURL: @Sendable (Item) -> URL?
+    /// Open the link with this app (a folder in its editor) instead of the system's default handler.
+    public var openWithApp: Bool = false
+    /// Only changes to paths this accepts trigger a re-read (nil: any change under `watchPaths`).
+    /// For apps whose folder also holds busy caches (Electron apps such as Obsidian and Notion).
+    public var watchFilter: (@Sendable (String) -> Bool)? = nil
 }
 
 /// A source over another app's local session store (ChatGPT, GitHub Copilot). Read-only.
@@ -62,7 +67,12 @@ public final class AgentAppSessionSource: Source, @unchecked Sendable {
         guard item.id.source == id else { throw SourceError.itemNotFound(item.id) }
         guard action == .activate else { throw SourceError.unsupported(action) }
         guard let url = config.openURL(item) else { throw SourceError.failed("No link opens this session.") }
-        let opened = await MainActor.run { NSWorkspaceOpen.open(url) }
+        let opened: Bool
+        if config.openWithApp {
+            opened = await NSWorkspaceOpen.open(url, withBundleID: config.bundleID)
+        } else {
+            opened = await MainActor.run { NSWorkspaceOpen.open(url) }
+        }
         if !opened { throw SourceError.failed("\(config.displayName) did not open the session link.") }
     }
 
@@ -97,13 +107,21 @@ public final class AgentAppSessionSource: Source, @unchecked Sendable {
         guard !paths.isEmpty else { return }
         var ctx = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
-        let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
+        let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
             guard let info else { return }
-            Unmanaged<AgentAppSessionSource>.fromOpaque(info).takeUnretainedValue().schedule()
+            let source = Unmanaged<AgentAppSessionSource>.fromOpaque(info).takeUnretainedValue()
+            if let accept = source.config.watchFilter {
+                let changed = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
+                guard changed.prefix(count).contains(where: accept) else { return }
+            }
+            source.schedule()
         }
+        let flags = config.watchFilter == nil
+            ? kFSEventStreamCreateFlagNone
+            : kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents
         guard let s = FSEventStreamCreate(
             nil, callback, &ctx, paths as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3,
-            FSEventStreamCreateFlags(kFSEventStreamCreateFlagNone))
+            FSEventStreamCreateFlags(flags))
         else { return }
         stream = s
         FSEventStreamSetDispatchQueue(s, queue)
@@ -115,4 +133,17 @@ import AppKit
 
 enum NSWorkspaceOpen {
     @MainActor static func open(_ url: URL) -> Bool { NSWorkspace.shared.open(url) }
+
+    /// Hands `url` to one specific app (reusing its window if it already has the folder open).
+    @MainActor static func open(_ url: URL, withBundleID bundleID: String) async -> Bool {
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return false }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        do {
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration)
+            return true
+        } catch {
+            return false
+        }
+    }
 }
