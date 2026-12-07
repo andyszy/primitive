@@ -37,9 +37,12 @@ final class LauncherPanel: NSPanel {
         super.sendEvent(event)
     }
 
-    // The standard editing keys for the omnibox (an agent app has no Edit menu to route them),
-    // then swallow the system beep for any other unhandled ⌘-key.
+    // ⌘-keys arrive here first (NSApplication tries key equivalents before sendEvent), so the
+    // panel's own ⌘ commands (⌘1–⌘7, ⌘↵, ⌥⌘↵, ⌘⌫) run from here; then the standard editing
+    // keys for the omnibox (an agent app has no Edit menu to route them); then swallow the
+    // system beep for any other unhandled ⌘-key.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, let keyHandler, keyHandler(event) { return true }
         if event.type == .keyDown, let action = Self.editAction(for: event),
             NSApp.sendAction(action, to: nil, from: self)
         {

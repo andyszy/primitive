@@ -933,7 +933,8 @@ final class SelfTest {
             windowNumber: panel.panel.windowNumber, context: nil, characters: chars,
             charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
         else { return }
-        panel.panel.sendEvent(e)
+        // ⌘-keys go through the app, as real ones do (key equivalents are tried first).
+        if mods.contains(.command) { NSApp.sendEvent(e) } else { panel.panel.sendEvent(e) }
     }
 
     private func selectIndex(_ i: Int) {
