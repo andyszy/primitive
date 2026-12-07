@@ -38,9 +38,21 @@ function randomId() {
   return 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 }
 
-function cleanLabel(label) {
+function cleanLabel(label, fallback) {
   const s = typeof label === 'string' ? label.trim().slice(0, 40) : '';
-  return s || 'Chrome';
+  return s || fallback || 'Chrome';
+}
+
+// The Google account this Chrome profile is signed in to, so two profiles' tabs can be told
+// apart ("sam@acme.dev" vs "sam@gmail.com"). Empty when not signed in.
+async function profileEmail() {
+  try {
+    if (!chrome.identity || !chrome.identity.getProfileUserInfo) return '';
+    const info = await chrome.identity.getProfileUserInfo({ accountStatus: 'ANY' });
+    return (info && typeof info.email === 'string') ? info.email.trim() : '';
+  } catch (e) {
+    return '';
+  }
 }
 
 async function loadSettings() {
@@ -50,7 +62,9 @@ async function loadSettings() {
     id = randomId();
     await chrome.storage.local.set({ profileInstanceId: id });
   }
-  settings = { profileInstanceId: id, profileLabel: cleanLabel(got.profileLabel) };
+  // A label set in the options page wins; otherwise the profile's Google account.
+  const email = await profileEmail();
+  settings = { profileInstanceId: id, profileEmail: email, profileLabel: cleanLabel(got.profileLabel, email) };
   return settings;
 }
 
@@ -448,7 +462,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes.profileLabel) return;
-  if (settings) settings.profileLabel = cleanLabel(changes.profileLabel.newValue);
+  if (settings) settings.profileLabel = cleanLabel(changes.profileLabel.newValue, settings.profileEmail);
   sendHello();
   scheduleSnapshot();
 });

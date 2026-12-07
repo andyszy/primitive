@@ -42,6 +42,9 @@ public enum ChromeItemMapper {
         if t.pinned { keywords.append("pinned") }
         if t.audible { keywords.append("audible") }
         if t.incognito { keywords.append("incognito") }
+        // The profile's label (its Google account, unless the user named it) is searchable
+        // when it is shown, so "gmail tradewinds" finds that profile's Gmail.
+        if let badge { keywords.append(badge) }
         return Item(
             id: ItemID(source: .chrome, key: "\(profile.id):\(t.tabId)"),
             kind: .tab,
