@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}}: one box to go anywhere on your Mac</title>
+<meta name="claude:search" content="{{SEARCH}}">
+<meta name="description" content="{{NAME}} is an omni-omnibox for macOS 27: one box that takes over from Chrome's address bar, Claude's chat box, your tab strip and the session lists in Claude and ChatGPT. Open it with ⌘Space, ⌘T or ⌘L. Free, open source, and it never phones home.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="aleph-mark-64.png">
+<link rel="apple-touch-icon" href="aleph-mark-256.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Instrument+Sans:wght@400;500;600&family=Noto+Sans+Phoenician&display=swap" rel="stylesheet">
+<style>
+/* ================= page palette: limestone, ink, terracotta ================= */
+:root{
+  --serif: 'Cormorant Garamond', 'Cormorant', Garamond, 'Times New Roman', serif;
+  --sans: 'Instrument Sans', -apple-system, system-ui, sans-serif;
+  --phoen: 'Noto Sans Phoenician', sans-serif;
+  --font: var(--sans);
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --ground:#f3ede1;
+  --ground2:#ebe3d2;
+  --card:#faf6ee;
+  --card-edge: rgba(52,36,20,0.13);
+  --text:#221b14;
+  --text2: rgba(34,27,20,0.70);
+  --text3: rgba(34,27,20,0.46);
+  --sep: rgba(52,36,20,0.13);
+  --chip: rgba(52,36,20,0.05);
+  --key-bg: #fbf8f1;
+  --key-edge: rgba(52,36,20,0.20);
+  --accent:#a94b25;
+  --accent-ink:#fbf3e6;
+  --accent-soft: rgba(169,75,37,0.11);
+  --cap-top:#fffdf8; --cap-bot:#f1e9d9;
+  --cap-shadow: 0 1px 0 rgba(52,36,20,0.10), 0 10px 22px -12px rgba(80,45,15,0.45);
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .22  0 0 0 0 .12  0 0 0 .075 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --ground:#15120e;
+    --ground2:#1b1712;
+    --card:#1e1913;
+    --card-edge: rgba(236,226,206,0.11);
+    --text:#ece2ce;
+    --text2: rgba(236,226,206,0.70);
+    --text3: rgba(236,226,206,0.44);
+    --sep: rgba(236,226,206,0.11);
+    --chip: rgba(236,226,206,0.06);
+    --key-bg: rgba(236,226,206,0.08);
+    --key-edge: rgba(236,226,206,0.16);
+    --accent:#de7a4c;
+    --accent-ink:#1a120c;
+    --accent-soft: rgba(222,122,76,0.16);
+    --cap-top:#2b251d; --cap-bot:#221d17;
+    --cap-shadow: 0 1px 0 rgba(0,0,0,0.5), 0 10px 22px -12px rgba(0,0,0,0.8);
+    --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .95  0 0 0 0 .9  0 0 0 0 .8  0 0 0 .035 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--sans);color:var(--text);background:var(--ground) var(--grain);-webkit-font-smoothing:antialiased;font-size:16px;line-height:1.6}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+kbd{font-family:var(--font);font-size:.82em;min-width:1.7em;display:inline-block;text-align:center;background:var(--key-bg);border:0.5px solid var(--key-edge);border-bottom-width:1.5px;border-radius:6px;padding:1px 6px;line-height:1.5;color:var(--text);white-space:nowrap}
+.wrap{max-width:1080px;margin:0 auto;padding:0 28px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eyebrow{font:600 12px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 18px}
+
+/* ---------- top bar ---------- */
+.top{display:flex;align-items:center;gap:20px;height:72px}
+.brand{display:flex;align-items:center;gap:10px;font:600 25px/1 var(--serif);color:var(--text);letter-spacing:.01em}
+.brand:hover{text-decoration:none}
+.mark{width:30px;height:30px;display:block;flex:none;border-radius:7px}
+.top .sp{flex:1}
+.top nav{display:flex;gap:26px;font-size:14.5px;font-weight:500}
+.top nav a{color:var(--text2)}
+.top nav a:hover{color:var(--text);text-decoration:none}
+
+/* ---------- hero ---------- */
+.hero{position:relative;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:48px;align-items:center;padding:56px 0 8px}
+.glyph-wm{position:absolute;left:-150px;top:-40px;width:620px;height:620px;color:var(--accent);opacity:.06;pointer-events:none;z-index:-1}
+h1{font-family:var(--serif);font-weight:600;font-size:76px;line-height:.98;letter-spacing:-0.012em;margin:0}
+h1 i{font-style:italic;font-weight:500;color:var(--accent)}
+.lede{font-size:19px;line-height:1.55;color:var(--text2);max-width:560px;margin:26px 0 0}
+.lede b{color:var(--text);font-weight:600}
+.cta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:32px}
+.btn{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 22px;border-radius:9px;font:600 15px var(--sans);white-space:nowrap}
+.btn:hover{text-decoration:none}
+.btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 1px 0 rgba(255,255,255,.18) inset, 0 8px 20px -8px rgba(140,55,20,0.55)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.ghost{color:var(--text);background:transparent;border:1px solid var(--key-edge)}
+.btn.ghost:hover{background:var(--chip)}
+.btn svg{width:16px;height:16px}
+.fine{font-size:13.5px;color:var(--text3);margin-top:14px}
+
+/* keycaps */
+.slab{background:var(--card);border:1px solid var(--card-edge);border-radius:14px;padding:8px 26px;box-shadow:0 30px 60px -40px rgba(80,45,15,.35)}
+.slab h2{font:600 12px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--text3);margin:18px 0 6px}
+.combo{display:flex;align-items:center;gap:18px;padding:16px 0;border-top:1px solid var(--sep)}
+.combo:first-of-type{border-top:0}
+.kc{display:flex;gap:7px;flex:none;width:170px}
+.key{position:relative;height:54px;min-width:54px;border-radius:9px;background:linear-gradient(180deg,var(--cap-top),var(--cap-bot));border:1px solid var(--key-edge);box-shadow:inset 0 -3px 0 rgba(52,36,20,0.07), var(--cap-shadow);color:var(--text);font:500 21px/1 var(--sans);display:flex;align-items:center;justify-content:center}
+.key.mod{width:58px;align-items:stretch;justify-content:stretch}
+.key.mod .g{position:absolute;right:8px;top:7px;font-size:15px}
+.key.mod .w{position:absolute;left:8px;bottom:7px;font-size:10.5px;letter-spacing:.02em;color:var(--text2)}
+.key.space{width:105px;font-size:12px;color:var(--text2);align-items:flex-end;padding-bottom:9px}
+.combo p{margin:0;font-size:15px;line-height:1.4;color:var(--text2)}
+.combo p b{display:block;color:var(--text);font-weight:600;font-size:15.5px;margin-bottom:2px}
+
+/* Phoenician band */
+.band{display:flex;align-items:center;gap:22px;margin:64px 0 0;color:var(--text3)}
+.band::before,.band::after{content:"";flex:1;height:1px;background:var(--sep)}
+.band .abc{font:22px/1 var(--phoen);letter-spacing:.5em;margin-right:-.5em;white-space:nowrap;direction:rtl;unicode-bidi:bidi-override}
+.band .abc .a{color:var(--accent)}
+
+/* ================= the stage: a real macOS desktop, keeps system styling ================= */
+.stage{
+  --font: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --accent:#0A6CFF;
+  --accent-soft: rgba(10,108,255,0.13);
+  --card:#fff;
+  --card-edge: rgba(0,0,0,0.07);
+  --panel-bg: rgba(248,248,251,0.72);
+  --panel-edge: rgba(0,0,0,0.10);
+  --panel-inner: rgba(255,255,255,0.65);
+  --ring:#f3f3f6;
+  --text:#1d1d1f;
+  --text2: rgba(29,29,31,0.62);
+  --text3: rgba(29,29,31,0.40);
+  --sep: rgba(0,0,0,0.075);
+  --chip: rgba(0,0,0,0.045);
+  --key-bg: rgba(0,0,0,0.055);
+  --key-edge: rgba(0,0,0,0.10);
+  --sel-text:#fff;
+  --sel-text2: rgba(255,255,255,0.80);
+  --shadow: 0 40px 90px rgba(40,25,10,0.30), 0 10px 30px rgba(40,25,10,0.14);
+  --wall: radial-gradient(900px 520px at 10% 100%, #e7a77c 0%, transparent 62%),
+          radial-gradient(760px 560px at 92% 4%, #b9cbc0 0%, transparent 62%),
+          radial-gradient(700px 480px at 62% 108%, #d9b08f 0%, transparent 60%),
+          linear-gradient(160deg, #e9e2d2, #f1dfc6 55%, #f4d2b4);
+  --win-bg: rgba(255,255,255,0.90);
+  --win-bar: #ececef;
+  --win-line: rgba(0,0,0,0.07);
+  --menubar: rgba(255,255,255,0.45);
+  --note-bg: rgba(255,255,255,0.78);
+  font-family:var(--font);
+}
+@media (prefers-color-scheme: dark){
+  .stage{
+    --accent:#2F7BFF;
+    --accent-soft: rgba(47,123,255,0.22);
+    --card:#1c1c20;
+    --card-edge: rgba(255,255,255,0.08);
+    --panel-bg: rgba(34,34,38,0.68);
+    --panel-edge: rgba(255,255,255,0.12);
+    --panel-inner: rgba(255,255,255,0.08);
+    --ring:#2b2b30;
+    --text: rgba(255,255,255,0.94);
+    --text2: rgba(255,255,255,0.62);
+    --text3: rgba(255,255,255,0.38);
+    --sep: rgba(255,255,255,0.08);
+    --chip: rgba(255,255,255,0.06);
+    --key-bg: rgba(255,255,255,0.09);
+    --key-edge: rgba(255,255,255,0.12);
+    --shadow: 0 40px 90px rgba(0,0,0,0.55), 0 10px 30px rgba(0,0,0,0.35);
+    --wall: radial-gradient(900px 520px at 10% 100%, #4a2716 0%, transparent 62%),
+            radial-gradient(760px 560px at 92% 4%, #1d3330 0%, transparent 62%),
+            radial-gradient(700px 480px at 62% 108%, #3b2418 0%, transparent 60%),
+            linear-gradient(160deg, #141615, #1b1511 55%, #22150e);
+    --win-bg: rgba(38,38,42,0.92);
+    --win-bar: #2c2c31;
+    --win-line: rgba(255,255,255,0.07);
+    --menubar: rgba(0,0,0,0.30);
+    --note-bg: rgba(30,30,34,0.74);
+  }
+}
+.stage-frame{margin:36px auto 0;padding:10px;border-radius:30px;background:var(--ground2);border:1px solid var(--card-edge)}
+.stage{position:relative;height:600px;border-radius:21px;overflow:hidden;background:var(--wall);border:0.5px solid var(--card-edge);isolation:isolate;color:var(--text);line-height:1.55}
+.stage-note{margin:14px 0 0;text-align:center;font:italic 500 17px/1.4 var(--serif);color:var(--text3)}
+.menubar{position:absolute;top:0;left:0;right:0;height:26px;background:var(--menubar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);display:flex;align-items:center;gap:18px;padding:0 14px;font-size:12.5px;color:var(--text);z-index:3}
+.menubar b{font-weight:700}
+.menubar .dim{opacity:.8}
+.menubar .sp{flex:1}
+.fwin{position:absolute;background:var(--win-bg);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.16);overflow:hidden;border:0.5px solid var(--win-line);z-index:1;transition:box-shadow .18s ease}
+.fwin.front{z-index:2;box-shadow:0 24px 60px rgba(0,0,0,0.24)}
+.fwin .bar{height:32px;background:var(--win-bar);display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:0.5px solid var(--win-line);font-size:11.5px;color:var(--text2);white-space:nowrap;overflow:hidden}
+.fwin .dots{display:flex;gap:6px;margin-right:8px;flex:none}
+.fwin .dots i{width:10px;height:10px;border-radius:50%;display:block;background:var(--win-line)}
+.fwin.front .dots i:nth-child(1){background:#ff5f57}.fwin.front .dots i:nth-child(2){background:#febc2e}.fwin.front .dots i:nth-child(3){background:#28c840}
+.fwin .ln{height:8px;border-radius:4px;background:var(--win-line);margin:10px 16px}
+.fwin .tabs{display:flex;gap:6px;min-width:0;flex:1;overflow:hidden}
+.fwin .tabs span{background:var(--win-line);border-radius:7px;padding:3px 10px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.fwin .tabs span.cur{background:var(--win-bg);box-shadow:0 0 0 0.5px var(--win-line);color:var(--text)}
+.fwin .av{flex:none;width:16px;height:16px;border-radius:50%;background:#2e9d5b;transition:background .2s}
+.fwin .omni{margin:8px 12px;height:24px;border-radius:12px;background:var(--win-line);font-size:11px;color:var(--text2);display:flex;align-items:center;padding:0 12px;white-space:nowrap;overflow:hidden}
+.fwin.term{background:#1e1e22;color:#d8d8dc}
+.fwin.term .bar{background:#2a2a2f;color:#a0a0a8;border-color:rgba(255,255,255,0.06)}
+.fwin pre{margin:0;padding:12px 14px;font:11px/1.6 var(--mono);color:#cfcfd6;white-space:pre-wrap}
+.fwin pre .g{color:#7fd68a}.fwin pre .d{color:#8a8a94}.fwin pre .o{color:#f0a36b}
+
+/* ---------- panel ---------- */
+.panel{position:absolute;left:50%;top:58px;width:780px;max-width:calc(100% - 24px);transform:translateX(-50%);border-radius:22px;background:var(--panel-bg);
+  backdrop-filter:blur(44px) saturate(190%);-webkit-backdrop-filter:blur(44px) saturate(190%);
+  border:0.5px solid var(--panel-edge);box-shadow:var(--shadow), inset 0 0.5px 0 var(--panel-inner);overflow:hidden;display:flex;flex-direction:column;z-index:10;
+  font-size:13px;line-height:normal;transition:opacity .11s ease-out, transform .11s ease-out}
+.panel.off{opacity:0;transform:translateX(-50%) scale(.975);pointer-events:none}
+.field{display:flex;align-items:center;gap:10px;height:58px;padding:0 20px 0 18px;flex:none}
+.field svg{flex:none;width:19px;height:19px;color:var(--text2)}
+.q{flex:1;min-width:0;font-size:22px;letter-spacing:-0.2px;white-space:nowrap;overflow:hidden;display:flex;align-items:center}
+.q .ph{color:var(--text3);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.caret{display:inline-block;width:2px;height:26px;background:var(--accent);margin-left:1px;border-radius:1px;animation:blink 1.06s steps(1) infinite}
+.typing .caret{animation:none}
+@keyframes blink{50%{opacity:0}}
+.chips{display:flex;align-items:center;gap:4px;height:32px;padding:0 14px 8px;flex:none;overflow:hidden;white-space:nowrap}
+.cc{position:relative;display:inline-flex;align-items:baseline;gap:5px;height:24px;line-height:24px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:500;color:var(--text2);flex:none;transition:background-color .1s}
+.cc .n{color:var(--text3);font-variant-numeric:tabular-nums;font-weight:400}
+.cc.on{background:var(--accent-soft);color:var(--accent)}
+.cc.on .n{color:var(--accent);opacity:.75}
+.cc.zero{opacity:.38}
+.cc .wb{position:absolute;top:1px;right:-1px;min-width:14px;height:14px;line-height:14px;padding:0 4px;border-radius:7px;background:var(--accent);color:#fff;font-size:9.5px;font-weight:700;text-align:center}
+.cc.has-wb{padding-right:17px}
+.divider{height:0.5px;background:var(--sep);flex:none}
+.list{height:300px;overflow:hidden;padding:6px 8px;flex:none}
+.sect{padding:8px 10px 4px;height:26px;font-size:11.5px;font-weight:600;color:var(--text3)}
+.row{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:10px;overflow:hidden}
+.row.sel{background:var(--accent);color:var(--sel-text)}
+.row.tall{height:54px}
+.row .kind{flex:none;width:58px;font-size:11px;font-weight:500;color:var(--text3);white-space:nowrap}
+.row.sel .kind{color:var(--sel-text2)}
+.row .main{flex:1;min-width:0}
+.row .l1{display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.row .t{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.row .t em{font-style:normal;font-weight:700;color:var(--accent)}
+.row.sel .t em{color:#fff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.row .s{font-size:12.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;flex:0 10000 auto;min-width:30px}
+.row.sel .s{color:var(--sel-text2)}
+.row .s .wait{color:var(--accent);font-weight:500}
+.row.sel .s .wait{color:#fff}
+.row .l2{font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.row.sel .l2{color:var(--sel-text2)}
+.pill{flex:none;font-size:11px;font-weight:500;line-height:1;padding:3px 7px 4px;border-radius:99px;white-space:nowrap;color:#fff}
+.row.sel .pill{box-shadow:inset 0 0 0 1px rgba(255,255,255,0.5)}
+.row .when{flex:none;font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row.sel .when{color:var(--sel-text2)}
+.row.closing{animation:slideout .17s ease-in forwards}
+.row.collapse{height:0 !important;transition:height .1s ease-in}
+@keyframes slideout{to{transform:translateX(-36px);opacity:0}}
+.row.flash{animation:flash .16s ease-out}
+@keyframes flash{50%{filter:brightness(1.25)}}
+
+.ic{position:relative;flex:none;width:24px;height:24px;border-radius:6.5px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 0.5px rgba(0,0,0,0.14);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:-0.3px;font-family:-apple-system,system-ui,sans-serif;line-height:1}
+.ic.mono{font-family:var(--mono);font-size:9.5px;letter-spacing:-0.5px}
+.badge{position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;border-radius:4px;background:#1d1d1f;box-shadow:0 0 0 1px rgba(255,255,255,0.7);display:flex;align-items:center;justify-content:center;color:#fff;font:700 8px/1 var(--mono)}
+.st{position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1.5px var(--ring)}
+.st.running{background:#8e8e93;animation:pulse 1.8s ease-in-out infinite}
+.st.waiting{background:var(--accent)}
+.row.sel .st{box-shadow:0 0 0 1.5px var(--accent)}
+.row.sel .st.running{background:rgba(255,255,255,0.9)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.75)}}
+
+.foot{display:flex;align-items:center;gap:14px;height:36px;padding:0 14px 0 18px;border-top:0.5px solid var(--sep);font-size:12px;color:var(--text2);flex:none;white-space:nowrap}
+.foot .left{flex:1;overflow:hidden;text-overflow:ellipsis}
+.foot .k{display:inline-flex;align-items:center;gap:5px}
+.foot kbd{font-size:11px;min-width:18px;padding:0 5px;border-radius:5px;border-bottom-width:0.5px;line-height:17px;transition:background-color .1s, color .1s}
+.foot kbd.hit,.cap.hit{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.caption{position:absolute;left:50%;transform:translateX(-50%);top:502px;width:calc(100% - 24px);max-width:640px;text-align:center;z-index:11;line-height:normal}
+.caption .keys{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;min-height:30px;padding:4px 10px;border-radius:12px;background:var(--note-bg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 4px 18px rgba(0,0,0,0.08);width:auto}
+.cap{font-family:var(--font);font-size:13px;min-width:24px;text-align:center;background:var(--key-bg);border:0.5px solid var(--key-edge);border-bottom-width:1.5px;border-radius:6px;padding:1px 7px;line-height:20px;color:var(--text);transition:background-color .12s, color .12s}
+.cap.txt{font-family:var(--mono);font-size:12.5px;background:transparent;border-style:dashed;border-bottom-width:0.5px}
+.caption .say{margin-top:8px;font-size:13.5px;color:var(--text);text-shadow:0 1px 8px var(--note-bg);min-height:20px}
+.caption .say b{font-weight:600}
+.caption .static{list-style:none;margin:0;padding:12px 14px;border-radius:14px;background:var(--note-bg);text-align:left;font-size:13px;display:none}
+.caption .static li{padding:3px 0}
+.caption .static kbd{font-size:11.5px}
+
+.pp{position:absolute;right:12px;bottom:12px;z-index:12;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px 0 9px;border-radius:15px;border:0.5px solid var(--panel-edge);background:var(--note-bg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:var(--text2);font:500 12px var(--font);cursor:pointer}
+.pp:hover{color:var(--text)}
+.pp svg{width:12px;height:12px}
+.pp:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.reduced .caption .keys,.reduced .caption .say,.reduced .pp{display:none}
+.reduced .caption .static{display:block}
+.reduced .caret{animation:none}
+
+/* ================= sections ================= */
+section{padding:104px 0 0}
+.head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:56px;align-items:end;margin-bottom:34px}
+h2{font-family:var(--serif);font-size:48px;line-height:1.02;letter-spacing:-0.01em;margin:0;font-weight:600}
+.sub{color:var(--text2);margin:0;font-size:17px;max-width:560px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0;border-top:1px solid var(--sep)}
+.card{background:var(--card);border:1px solid var(--card-edge);border-radius:14px;padding:24px 26px}
+.grid .item{padding:28px 32px 30px 0;border-bottom:1px solid var(--sep)}
+.grid .item:nth-child(even){padding:28px 0 30px 32px;border-left:1px solid var(--sep)}
+.item h3{margin:0 0 8px;font:600 26px/1.15 var(--serif);display:flex;align-items:center;gap:12px}
+.item p{margin:0;color:var(--text2);font-size:15.5px}
+.item .ic{width:28px;height:28px;border-radius:7px;font-size:12.5px}
+.pills{display:inline-flex;gap:6px;vertical-align:1px}
+.pills .pill{font-size:11.5px;font-family:-apple-system,system-ui,sans-serif}
+
+.keys-table{width:100%;border-collapse:collapse;font-size:15.5px;border-top:1px solid var(--text)}
+.keys-table td{padding:15px 0;border-bottom:1px solid var(--sep);vertical-align:top}
+.keys-table td:first-child{width:200px;white-space:nowrap;padding-right:24px}
+.keys-table td:last-child{color:var(--text2)}
+.keys-table kbd{font-size:13.5px;padding:2px 8px;background:linear-gradient(180deg,var(--cap-top),var(--cap-bot));border-bottom-width:2px}
+.aside{margin:22px 0 0;color:var(--text2);font-size:15.5px;max-width:760px}
+
+.two{display:grid;grid-template-columns:1.2fr 1fr;gap:18px}
+.two .card p{margin:0;color:var(--text2);font-size:15.5px}
+.two .card p+p{margin-top:12px}
+.card h3{margin:0 0 8px;font:600 26px/1.15 var(--serif)}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{position:relative;padding:0 0 26px 54px;counter-increment:s}
+.steps li:last-child{padding-bottom:0}
+.steps li::before{content:counter(s, upper-roman);position:absolute;left:0;top:-2px;width:34px;height:34px;border-radius:50%;border:1px solid var(--accent);color:var(--accent);font:600 16px/32px var(--serif);text-align:center}
+.steps h3{margin:0 0 12px}
+.steps p{margin:12px 0 0;color:var(--text2);font-size:15.5px}
+.steps .btn{height:42px;font-size:14.5px}
+
+.privacy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:56px}
+.privacy p{margin:0;font-size:19px;line-height:1.6;color:var(--text2)}
+.privacy p b{color:var(--text);font-weight:600}
+
+.about{display:grid;grid-template-columns:150px minmax(0,1fr);gap:48px;align-items:start;padding:52px 0 0;border-top:1px solid var(--sep)}
+.about img{width:150px;height:150px;display:block}
+.about h2{margin-bottom:18px}
+.about p{margin:0;color:var(--text2);font-size:17px;max-width:660px}
+.about p+p{margin-top:14px}
+.about .first::first-letter{font:600 3.3em/.8 var(--serif);float:left;margin:6px 10px 0 0;color:var(--accent)}
+
+footer{margin-top:110px;border-top:1px solid var(--sep);padding:26px 0 44px;font-size:13.5px;color:var(--text3)}
+footer .wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+footer a{color:var(--text2)}
+footer .sp{flex:1}
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 960px){
+  .hero{grid-template-columns:1fr;gap:40px;padding-top:36px}
+  .slab{max-width:560px}
+  h1{font-size:64px}
+  .head,.privacy{grid-template-columns:1fr;gap:14px}
+}
+@media (max-width: 860px){
+  .stage{border-radius:16px}
+  .stage-frame{border-radius:24px;padding:8px}
+  .fwin.chrome{left:4% !important;width:92% !important}
+  .fwin.term{left:10% !important;width:84% !important}
+}
+@media (max-width: 640px){
+  .wrap{padding:0 18px}
+  .top{height:62px}
+  .top nav{gap:18px}
+  .top nav a.hide-sm{display:none}
+  .glyph-wm{width:380px;height:380px;left:-110px;top:-10px}
+  .hero{padding-top:20px;gap:32px}
+  h1{font-size:46px;line-height:1}
+  .lede{font-size:17px;margin-top:18px}
+  .cta{margin-top:24px}
+  .btn{height:44px;padding:0 18px}
+  .slab{padding:4px 18px}
+  .kc{width:150px;gap:6px}
+  .key{height:46px;min-width:46px;font-size:18px}
+  .key.mod{width:52px}
+  .key.mod .w{font-size:9.5px;left:6px;bottom:6px}
+  .key.mod .g{right:6px;top:6px;font-size:13px}
+  .key.space{width:92px}
+  .combo{gap:14px;padding:13px 0}
+  .combo p{font-size:14px}
+  .combo p b{font-size:14.5px}
+  .band{margin-top:48px;gap:12px}
+  .band .abc{font-size:13px;letter-spacing:.24em;margin-right:-.24em}
+  .stage-frame{padding:6px;border-radius:20px;margin-top:28px}
+  .stage{height:600px;border-radius:14px}
+  .menubar .dim:not(:last-child){display:none}
+  .fwin pre,.fwin .tabs,.fwin .omni,.fwin .ln,#termTitle{visibility:hidden}
+  .panel{top:40px;border-radius:18px;max-width:calc(100% - 16px)}
+  .field{height:50px;padding:0 14px}
+  .q{font-size:18px}
+  .caret{height:21px}
+  .chips{padding:0 8px 8px;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+  .list{height:290px;padding:6px 6px}
+  .row{padding:0 8px;gap:9px}
+  .row .kind{display:none}
+  .row .s{display:none}
+  .row .t{font-size:13.5px}
+  .pill{font-size:10.5px;padding:3px 6px}
+  .foot{padding:0 12px;gap:10px}
+  .foot .opt{display:none}
+  .caption{top:462px}
+  .caption .say{font-size:13px}
+  .pp{right:8px;bottom:8px}
+  section{padding-top:72px}
+  h2{font-size:38px}
+  .grid,.two{grid-template-columns:1fr}
+  .grid .item,.grid .item:nth-child(even){padding:22px 0 24px;border-left:0}
+  .item h3,.card h3{font-size:23px}
+  .card{padding:20px}
+  .keys-table td{padding:12px 0;display:block;border-bottom:0}
+  .keys-table tr{display:block;border-bottom:1px solid var(--sep)}
+  .keys-table td:first-child{width:auto;padding-bottom:0}
+  .keys-table td:last-child{padding-top:6px}
+  .privacy p{font-size:17px}
+  .about{grid-template-columns:1fr;gap:22px;padding-top:40px}
+  .about img{width:96px;height:96px}
+  .about p{font-size:16px}
+}
+@media (prefers-reduced-motion: reduce){
+  .panel,.row,.cc,.fwin,.cap,.foot kbd{transition:none !important;animation:none !important}
+  .st.running{animation:none}
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#">
+      <img class="mark" src="aleph-mark-64.png" width="30" height="30" alt="">
+      {{NAME}}
+    </a>
+    <span class="sp"></span>
+    <nav>
+      <a class="hide-sm" href="#keys">Keys</a>
+      <a class="hide-sm" href="#privacy">Privacy</a>
+      <a class="hide-sm" href="#about">About</a>
+      <a href="https://github.com/andyszy/lightspeed">GitHub</a>
+      <a href="#download">Download</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <svg class="glyph-wm" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.4" stroke-linejoin="miter" stroke-miterlimit="10"><path d="M31 31.5 L74.5 51 L29.5 66.5"/><path d="M50.5 29.5 L45 71.5"/></g></svg>
+    <div>
+      <p class="eyebrow">A new way to get around your Mac</p>
+      <h1>One box to go <i>anywhere</i><br>on your Mac</h1>
+      <p class="lede"><b>{{NAME}} is an omni-omnibox.</b> It takes over from Chrome's address bar, Claude's chat box, your row of tabs and the session lists down the left side of Claude and ChatGPT, and it opens with keys your hands already know.</p>
+      <div class="cta">
+        <a class="btn primary" href="#download"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5L8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a>
+        <a class="btn ghost" href="https://github.com/andyszy/lightspeed">View on GitHub</a>
+      </div>
+      <div class="fine">Free and open source (MIT). Requires macOS 27.</div>
+    </div>
+    <div class="slab" role="group" aria-labelledby="mm">
+      <h2 id="mm">Muscle memory included</h2>
+      <div class="combo">
+        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span><span class="w">command</span></span><span class="key space">space</span></div>
+        <p><b>⌘ Space</b>Opens it from anywhere.</p>
+      </div>
+      <div class="combo">
+        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span><span class="w">command</span></span><span class="key">T</span></div>
+        <p><b>⌘ T</b>The new-tab key, in any app.</p>
+      </div>
+      <div class="combo">
+        <div class="kc" aria-hidden="true"><span class="key mod"><span class="g">⌘</span><span class="w">command</span></span><span class="key">L</span></div>
+        <p><b>⌘ L</b>The address-bar key, in any app.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="band" aria-hidden="true"><span class="abc"><span class="a">𐤀</span>𐤁𐤂𐤃𐤄𐤅𐤆𐤇𐤈𐤉𐤊𐤋𐤌𐤍𐤎𐤏𐤐𐤑𐤒𐤓𐤔𐤕</span></div>
+</div>
+
+<div class="wrap">
+  <div class="stage-frame">
+  <div class="stage" id="stage" role="img" aria-label="Animated demo of the {{NAME}} panel: typing gm finds two Gmail inboxes from different Chrome profiles, typing fix flaky finds Claude Code, Codex and Copilot sessions, number keys change scope, Command-Delete closes tabs, and Escape dismisses the panel.">
+    <div class="menubar" aria-hidden="true"><b id="mbApp">Terminal</b><span class="dim">File</span><span class="dim">Edit</span><span class="dim">View</span><span class="dim">Window</span><span class="dim">Help</span><span class="sp"></span><span class="dim">Mon 9:41 AM</span></div>
+
+    <div class="fwin chrome" id="winChrome" aria-hidden="true" style="left:36%;top:64px;width:58%;height:470px">
+      <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="tabs"><span class="cur" id="chromeTab">Fix flaky checkout test · Pull Request #812</span><span>Q3 roadmap</span><span>Hacker News</span></div><span class="av" id="chromeAv"></span></div>
+      <div class="omni" id="chromeUrl">github.com/acme/storefront/pull/812</div>
+      <div class="ln" style="width:34%;height:13px;margin-top:16px"></div><div class="ln" style="width:82%"></div><div class="ln" style="width:74%"></div><div class="ln" style="width:61%"></div><div class="ln" style="width:86%"></div><div class="ln" style="width:52%"></div>
+    </div>
+    <div class="fwin term front" id="winTerm" aria-hidden="true" style="left:5%;top:44px;width:50%;height:420px">
+      <div class="bar"><div class="dots"><i></i><i></i><i></i></div><span id="termTitle">storefront — zsh — 120×40</span></div>
+      <pre id="termBody"><span class="g">~/code/storefront</span> <span class="d">main</span>
+$ npm test -- checkout
+<span class="o">  ✕ applies coupon after cart loads (flaky)</span>
+  ✓ 46 passed, 1 failed
+$ <span class="d">▍</span></pre>
+    </div>
+
+    <div class="panel off" id="panel" aria-hidden="true">
+      <div class="field">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg>
+        <div class="q" id="q"></div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="divider"></div>
+      <div class="list" id="list"></div>
+      <div class="foot" id="foot"></div>
+    </div>
+
+    <div class="caption" id="caption">
+      <div class="keys" id="capKeys" aria-hidden="true"></div>
+      <div class="say" id="capSay" aria-live="off"></div>
+      <ol class="static" id="capStatic">
+        <li><kbd>⌘Space</kbd> <kbd>g</kbd><kbd>m</kbd> <kbd>↓</kbd> <kbd>↵</kbd> Two Gmail inboxes, told apart by their profile pills.</li>
+        <li><kbd>⌘Space</kbd> type <i>fix flaky</i> <kbd>↵</kbd> Claude Code, Codex and Copilot sessions in one list.</li>
+        <li><kbd>⌘4</kbd> <kbd>⌘2</kbd> A number key changes scope: Windows, then Tabs.</li>
+        <li><kbd>⌘⌫</kbd> Closes the highlighted tab, and the panel stays open for the next one.</li>
+        <li><kbd>esc</kbd> Dismisses the panel in one press.</li>
+      </ol>
+    </div>
+
+    <button class="pp" id="pp" type="button" aria-label="Pause demo"><svg viewBox="0 0 12 12" aria-hidden="true" id="ppIcon"><rect x="2" y="1.5" width="2.6" height="9" rx="0.8" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx="0.8" fill="currentColor"/></svg><span id="ppText">Pause</span></button>
+  </div>
+  </div>
+  <p class="stage-note">The panel, typed at the speed of someone with somewhere to be.</p>
+</div>
+
+<!-- endorsement slot -->
+
+<main class="wrap">
+
+  <section id="finds">
+    <div class="head">
+      <h2>What it finds</h2>
+      <p class="sub">One list, sorted by what you used last, so <kbd>⌘</kbd><kbd>Space</kbd> <kbd>↵</kbd> flips you back to whatever you were just in.</p>
+    </div>
+    <div class="grid">
+      <div class="item">
+        <h3><span class="ic" style="background:#5f6b7a" aria-hidden="true">T</span>Chrome tabs, in every profile</h3>
+        <p>Each tab wears its profile's own color, so your work inbox <span class="pills"><span class="pill" style="background:#2e9d5b">sam@acme.dev</span></span> and your personal one <span class="pills"><span class="pill" style="background:#e0761b">sam@lantern.family</span></span> stop looking like twins.</p>
+      </div>
+      <div class="item">
+        <h3><span class="ic mono" style="background:#2a2a2f" aria-hidden="true">&gt;_</span>Windows in every app</h3>
+        <p>Every window, by its own title, including the third Terminal window you were sure you'd closed.</p>
+      </div>
+      <div class="item">
+        <h3><span class="ic" style="background:#8a63d2" aria-hidden="true">A</span>Apps</h3>
+        <p>Open one, switch to it, or press <kbd>⌘⌫</kbd> to quit it without leaving the keyboard.</p>
+      </div>
+      <div class="item">
+        <h3><span class="ic" style="background:#c46a45" aria-hidden="true">C</span>AI sessions, side by side</h3>
+        <p>Claude (Claude Code and chats), ChatGPT (chats and Codex) and GitHub Copilot share one list. A Claude Code session shows a dot while it's running and turns blue when it's waiting for you.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="keys">
+    <div class="head">
+      <h2>The keys</h2>
+      <p class="sub">You can learn all of them in the time it takes Chrome to restore a session.</p>
+    </div>
+    <table class="keys-table">
+      <tr><td><kbd>⌘</kbd> <kbd>Space</kbd></td><td>Open {{NAME}} from anywhere.</td></tr>
+      <tr><td>Just type</td><td>Filter as you go. Initials work too, so <i>qr</i> finds “Q3 roadmap”.</td></tr>
+      <tr><td><kbd>↵</kbd></td><td>Go there: switch to the tab or window, open the app, resume the session.</td></tr>
+      <tr><td><kbd>⌘1</kbd> – <kbd>⌘7</kbd></td><td>Change scope: All, Tabs, Sessions, Windows, Apps, Web, and the app you're in.</td></tr>
+      <tr><td><kbd>⌘</kbd> <kbd>⌫</kbd></td><td>Close the highlighted thing. That closes a tab, closes a window or quits an app, and the panel stays open so you can clear out a few.</td></tr>
+      <tr><td><kbd>⇥</kbd></td><td>Hand the highlighted tab or window to Claude along with an instruction, like “summarize this thread and draft a reply”.</td></tr>
+      <tr><td><kbd>esc</kbd></td><td>Dismiss the panel, in one press every time.</td></tr>
+    </table>
+    <p class="aside">{{NAME}} can also take over <kbd>⌘L</kbd>, <kbd>⌘T</kbd> and <kbd>⇧⌘A</kbd> in any app. <kbd>⌘L</kbd> opens {{NAME}}, and <kbd>⇧⌘A</kbd> searches just the app you're in. If an app needs one of those keys for itself, you can turn the takeover off for that app.</p>
+  </section>
+
+  <section id="privacy">
+    <div class="privacy">
+      <h2>Privacy</h2>
+      <p><b>Everything runs on your Mac.</b> There's no account, no server and no analytics. To list your sessions, {{NAME}} reads the files that Claude, ChatGPT and Copilot already keep on your Mac, and it only ever reads them. The one thing it fetches from the internet is each site's own favicon, so your tabs have their little pictures.</p>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="head">
+      <h2>Install</h2>
+      <p class="sub">Two downloads and one permission. Then press <kbd>⌘</kbd><kbd>Space</kbd>.</p>
+    </div>
+    <div class="two">
+      <div class="card">
+        <ol class="steps">
+          <li>
+            <h3>Download the app</h3>
+            <a class="btn primary" href="#download"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5L8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a>
+            <p>Requires macOS 27. On first launch it asks for Accessibility permission, which macOS requires before any app can see your windows and switch between them.</p>
+          </li>
+          <li>
+            <h3>Add the Chrome helper</h3>
+            <a class="btn ghost" href="#chrome-web-store">Get it from the Chrome Web Store</a>
+            <p>A small extension from the Chrome Web Store that lets {{NAME}} list, switch and close your tabs in every profile.</p>
+          </li>
+        </ol>
+      </div>
+      <div class="card" id="source">
+        <h3>Open source</h3>
+        <p>{{NAME}} is MIT-licensed, and all of the code is on <a href="https://github.com/andyszy/lightspeed">GitHub</a>. If something about the privacy section above sounds too good, you can check it yourself.</p>
+        <p>Bug reports and pull requests are welcome.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="about">
+    <div class="about">
+      <img src="aleph-mark-256.png" width="150" height="150" alt="{{NAME}} app icon: a cream Phoenician aleph pointing right on a terracotta rounded square">
+      <div>
+        <h2>{{ABOUT_TITLE}}</h2>
+{{ABOUT}}
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MIT License</span>
+    <a href="https://github.com/andyszy/lightspeed">GitHub</a>
+    <a href="#privacy">Privacy</a>
+    <span class="sp"></span>
+    <span>Not affiliated with Anthropic, OpenAI, GitHub or Google.</span>
+  </div>
+</footer>
+
+{{SCRIPT}}
+</body>
+</html>
