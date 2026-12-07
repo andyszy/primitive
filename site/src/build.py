@@ -26,7 +26,7 @@ PAGES = {
     NAME='Primitive',
     ABOUT_TITLE='Why Primitive',
     ABOUT='\n'.join([
-      '        <p class="first">A primitive is the smallest building block a system gives you, the piece everything else gets made from. The icon is aleph, the first letter of the Phoenician alphabet and the ancestor of our A and the Greek alpha, turned to point forward. Facing that way, it even passes for a P. Language is the oldest tool people have for thinking and getting things done, and now that AI understands it, you can run your whole computer by typing what you want. Primitive is that building block for your Mac.</p>',
+      '        <p class="first">A primitive is the smallest building block a system gives you, the piece everything else gets made from. Language is the oldest tool people have for thinking and getting things done, and now that AI understands it, you can run your whole computer by typing what you want. Primitive is that building block for your Mac. The icon is aleph, the Phoenician letter that grew into our A, tipped on its side so it doubles as a P.</p>',
       passion('Primitive'), GIVE]),
   ),
 }
