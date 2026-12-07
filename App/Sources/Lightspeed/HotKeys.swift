@@ -13,6 +13,7 @@ struct KeyCombo: Hashable, CustomStringConvertible {
     static let optionSpace = KeyCombo(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(optionKey), display: "⌥Space")
     static let commandL = KeyCombo(keyCode: UInt32(kVK_ANSI_L), carbonModifiers: UInt32(cmdKey), display: "⌘L")
     static let commandT = KeyCombo(keyCode: UInt32(kVK_ANSI_T), carbonModifiers: UInt32(cmdKey), display: "⌘T")
+    static let commandShiftA = KeyCombo(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(cmdKey | shiftKey), display: "⇧⌘A")
 }
 
 /// Carbon RegisterEventHotKey wrapper. One application event handler dispatches by hotkey id.
@@ -98,7 +99,7 @@ enum SpotlightShortcut {
 
 /// What a taken-over ⌘L / ⌘T asks for.
 enum TakeoverRequest {
-    case chromeAddressBar, chromeNewTab, claudeSwitch, claudeNewSession, global
+    case chromeAddressBar, chromeNewTab, chromeTabs, claudeSwitch, claudeNewSession, global
 }
 
 /// ⌘L / ⌘T while a listed app is frontmost (TakeoverApp.all), each behind its own switch
@@ -143,8 +144,8 @@ final class AppTakeover {
 
     private func requests(for app: TakeoverApp) -> [(KeyCombo, TakeoverRequest)] {
         switch app.kind {
-        case .chrome: [(.commandL, .chromeAddressBar), (.commandT, .chromeNewTab)]
-        case .claude: [(.commandL, .claudeSwitch), (.commandT, .claudeNewSession)]
+        case .chrome: [(.commandL, .chromeAddressBar), (.commandT, .chromeNewTab), (.commandShiftA, .chromeTabs)]
+        case .claude: [(.commandL, .global), (.commandT, .claudeNewSession), (.commandShiftA, .claudeSwitch)]
         case .plain: [(.commandL, .global), (.commandT, .global)]
         }
     }
@@ -163,7 +164,7 @@ final class AppTakeover {
             }
         }
         activeApp = app
-        Log.notice("takeover: ⌘L/⌘T registered (\(app.name) frontmost)")
+        Log.notice("takeover: \(requests(for: app).map(\.0.display).joined(separator: "/")) registered (\(app.name) frontmost)")
     }
 
     private func release() {

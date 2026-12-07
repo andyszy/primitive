@@ -7,17 +7,32 @@ import LightspeedEngine
 public enum PanelPreset: Sendable, Equatable {
     /// ⌘Space, or a Chrome mode (those are engine SummonModes).
     case none
-    /// ⌘L in Claude: the Claude scope, current session first, the previous one selected.
+    /// ⇧⌘A in Claude: the Claude scope, current session first, the previous one selected.
     case claudeSwitch
+    /// ⇧⌘A in Chrome (in place of Chrome's Search Tabs): the Tabs scope.
+    case tabs
     /// ⌘T in Claude: "New Claude session: …" first. `folder` is the frontmost session's project,
     /// only when we know which session is frontmost.
     case claudeNewSession(folder: String?)
 
-    public var isClaude: Bool { self != .none }
+    public var isClaude: Bool {
+        switch self {
+        case .claudeSwitch, .claudeNewSession: true
+        case .none, .tabs: false
+        }
+    }
+    /// The scope chip the panel opens on.
+    public var scope: Scope {
+        switch self {
+        case .claudeSwitch: .claude
+        case .tabs: .tabs
+        case .none, .claudeNewSession: .all
+        }
+    }
     public var isNewSession: Bool { if case .claudeNewSession = self { true } else { false } }
 }
 
-/// The apps whose ⌘L / ⌘T Lightspeed takes over while they are frontmost.
+/// The apps whose ⌘L / ⌘T (and, in Chrome and Claude, ⇧⌘A) Lightspeed takes over while they are frontmost.
 public struct TakeoverApp: Sendable, Equatable {
     /// `plain`: apps whose own ⌘L / ⌘T are expendable (⌘T only makes tabs nobody needs);
     /// both keys just open the panel, as ⌘Space does.
@@ -27,6 +42,9 @@ public struct TakeoverApp: Sendable, Equatable {
     public let kind: Kind
     public let defaultOn: Bool
     public var defaultsKey: String { "takeover.\(bundleID)" }
+    /// ⇧⌘A opens the panel on this app's own scope (Chrome tabs, Claude sessions).
+    public var hasAppScope: Bool { kind != .plain }
+    public var menuTitle: String { "Take over ⌘L / ⌘T\(hasAppScope ? " / ⇧⌘A" : "") in \(name)" }
 
     public static let chrome = TakeoverApp(bundleID: "com.google.Chrome", name: "Chrome", kind: .chrome, defaultOn: false)
     public static let claude = TakeoverApp(bundleID: "com.anthropic.claudefordesktop", name: "Claude", kind: .claude, defaultOn: true)

@@ -250,7 +250,7 @@ final class LauncherViewModel {
         catalogDirty = false
         self.mode = mode
         self.preset = preset
-        scope = preset == .claudeSwitch ? .claude : .all
+        scope = preset.scope
         // Every summon starts fresh (or from the prefill), so ⌘Space ↵ always flips back.
         query = prefill ?? ""
         let needsAX = !AXIsProcessTrusted() || (Composition.windowsSource?.needsAccessibility ?? false)

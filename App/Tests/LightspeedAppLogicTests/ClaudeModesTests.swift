@@ -48,5 +48,14 @@ import Testing
         #expect(TakeoverApp.app(for: "com.apple.finder")?.kind == .plain)
         #expect(TakeoverApp.app(for: "com.apple.Terminal")?.defaultOn == true)
         #expect(TakeoverApp.app(for: "com.apple.Safari") == nil)
+        #expect(TakeoverApp.chrome.hasAppScope && TakeoverApp.claude.hasAppScope && !TakeoverApp.finder.hasAppScope)
+        #expect(TakeoverApp.finder.menuTitle == "Take over ⌘L / ⌘T in Finder")
+    }
+
+    @Test func presetScopes() {
+        #expect(PanelPreset.none.scope == .all)
+        #expect(PanelPreset.claudeSwitch.scope == .claude && PanelPreset.claudeSwitch.isClaude)
+        #expect(PanelPreset.tabs.scope == .tabs && !PanelPreset.tabs.isClaude)
+        #expect(PanelPreset.claudeNewSession(folder: nil).scope == .all)
     }
 }

@@ -9,7 +9,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let chromeItem = NSMenuItem(title: "Chrome", action: nil, keyEquivalent: "")
     private let removeChromeItem = NSMenuItem(title: "Remove Chrome Helper Registration", action: #selector(removeChromeRegistration), keyEquivalent: "")
     private let takeoverItems: [(TakeoverApp, NSMenuItem)] = TakeoverApp.all.map {
-        ($0, NSMenuItem(title: "Take over ⌘L / ⌘T in \($0.name)", action: #selector(toggleTakeover(_:)), keyEquivalent: ""))
+        ($0, NSMenuItem(title: $0.menuTitle, action: #selector(toggleTakeover(_:)), keyEquivalent: ""))
     }
     private let autoSendItem = NSMenuItem(title: "Send Instructions in Claude Automatically", action: #selector(toggleAutoSend), keyEquivalent: "")
     /// "Open Web Pages In ▸ Chrome / Lightspeed" (`browser.engine`, radio).

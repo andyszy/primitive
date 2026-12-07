@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 switch request {
                 case .chromeAddressBar: self?.summon(.chromeAddressBar(currentURL: nil), start: start)
                 case .chromeNewTab: self?.summon(.chromeNewTab, start: start)
+                case .chromeTabs: self?.summon(.global, preset: .tabs, start: start)
                 case .claudeSwitch: self?.summon(.global, preset: .claudeSwitch, start: start)
                 case .claudeNewSession: self?.summon(.global, preset: .claudeNewSession(folder: nil), start: start)
                 case .global: self?.summon(.global, start: start)
