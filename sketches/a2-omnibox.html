@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightspeed · A2 · Omnibox list, round 2</title>
+<style>
+:root{
+  --font: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --accent:#0A6CFF;
+  --accent-soft: rgba(10,108,255,0.13);
+  --panel-bg: rgba(248,248,251,0.70);
+  --panel-edge: rgba(0,0,0,0.10);
+  --panel-inner: rgba(255,255,255,0.65);
+  --ring:#f3f3f6;
+  --text:#1d1d1f;
+  --text2: rgba(29,29,31,0.55);
+  --text3: rgba(29,29,31,0.38);
+  --sep: rgba(0,0,0,0.075);
+  --hover: rgba(0,0,0,0.045);
+  --chip: rgba(0,0,0,0.045);
+  --key-bg: rgba(0,0,0,0.06);
+  --key-edge: rgba(0,0,0,0.08);
+  --sel-text:#fff;
+  --sel-text2: rgba(255,255,255,0.80);
+  --shadow: 0 40px 90px rgba(20,25,60,0.30), 0 10px 30px rgba(20,25,60,0.14);
+  --wall: radial-gradient(1200px 700px at 15% 85%, #f6c9a8 0%, transparent 60%),
+          radial-gradient(1000px 800px at 85% 20%, #b9c9ff 0%, transparent 60%),
+          radial-gradient(900px 600px at 60% 95%, #e9b8d9 0%, transparent 60%),
+          linear-gradient(160deg, #dfe8ff, #f4e6f1 55%, #ffeedd);
+  --win-bg: rgba(255,255,255,0.92);
+  --win-bar: #ececef;
+  --win-line: rgba(0,0,0,0.07);
+  --menubar: rgba(255,255,255,0.45);
+  --toast-bg: rgba(30,30,34,0.88);
+  --toast-fg:#fff;
+  --note-bg: rgba(255,255,255,0.84);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --accent:#2F7BFF;
+    --accent-soft: rgba(47,123,255,0.22);
+    --panel-bg: rgba(34,34,38,0.66);
+    --panel-edge: rgba(255,255,255,0.12);
+    --panel-inner: rgba(255,255,255,0.08);
+    --ring:#2b2b30;
+    --text: rgba(255,255,255,0.94);
+    --text2: rgba(255,255,255,0.55);
+    --text3: rgba(255,255,255,0.34);
+    --sep: rgba(255,255,255,0.08);
+    --hover: rgba(255,255,255,0.06);
+    --chip: rgba(255,255,255,0.06);
+    --key-bg: rgba(255,255,255,0.09);
+    --key-edge: rgba(255,255,255,0.10);
+    --shadow: 0 40px 90px rgba(0,0,0,0.55), 0 10px 30px rgba(0,0,0,0.35);
+    --wall: radial-gradient(1200px 700px at 15% 85%, #3a2350 0%, transparent 60%),
+            radial-gradient(1000px 800px at 85% 20%, #1c3566 0%, transparent 60%),
+            radial-gradient(900px 600px at 60% 95%, #4a2a3e 0%, transparent 60%),
+            linear-gradient(160deg, #0e1424, #1a1426 55%, #22161a);
+    --win-bg: rgba(38,38,42,0.94);
+    --win-bar: #2c2c31;
+    --win-line: rgba(255,255,255,0.06);
+    --menubar: rgba(0,0,0,0.30);
+    --toast-bg: rgba(245,245,247,0.92);
+    --toast-fg:#1d1d1f;
+    --note-bg: rgba(30,30,34,0.84);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:var(--font);color:var(--text);background:var(--wall);-webkit-font-smoothing:antialiased;font-size:13px}
+
+/* ---------- fake desktop ---------- */
+.menubar{position:fixed;top:0;left:0;right:0;height:26px;background:var(--menubar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);display:flex;align-items:center;gap:18px;padding:0 14px;font-size:13px;color:var(--text);z-index:5}
+.menubar b{font-weight:700}
+.menubar .sp{flex:1}
+.menubar .dim{opacity:.85}
+.fwin{position:fixed;background:var(--win-bg);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,0.18);overflow:hidden;border:0.5px solid var(--win-line);z-index:1}
+.fwin.front{z-index:2}
+.fwin .bar{height:34px;background:var(--win-bar);display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:0.5px solid var(--win-line);font-size:12px;color:var(--text2)}
+.fwin .dots{display:flex;gap:7px;margin-right:10px}
+.fwin .dots i{width:11px;height:11px;border-radius:50%;display:block}
+.fwin .dots i:nth-child(1){background:#ff5f57}.fwin .dots i:nth-child(2){background:#febc2e}.fwin .dots i:nth-child(3){background:#28c840}
+.fwin .ln{height:9px;border-radius:5px;background:var(--win-line);margin:10px 16px}
+.fwin .tabs{display:flex;gap:6px}
+.fwin .tabs span{background:var(--win-line);border-radius:7px;padding:3px 10px;font-size:11px;white-space:nowrap}
+.fwin .tabs span.cur{background:var(--win-bg);box-shadow:0 0 0 0.5px var(--win-line)}
+.fwin .omni{margin:8px 12px;height:26px;border-radius:13px;background:var(--win-line);font-size:11.5px;color:var(--text2);display:flex;align-items:center;padding:0 12px}
+.dock{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:7px 9px;border-radius:22px;background:var(--menubar);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:0.5px solid var(--panel-edge);z-index:3}
+.dock .ic{width:44px;height:44px;border-radius:11px}
+.dock .ic svg{width:26px;height:26px}
+.dock .ic span{font-size:20px}
+
+/* ---------- panel ---------- */
+.panel{position:fixed;left:50%;top:15vh;width:820px;max-width:calc(100vw - 24px);transform:translateX(-50%);border-radius:24px;background:var(--panel-bg);
+  backdrop-filter:blur(48px) saturate(190%);-webkit-backdrop-filter:blur(48px) saturate(190%);
+  border:0.5px solid var(--panel-edge);box-shadow:var(--shadow), inset 0 0.5px 0 var(--panel-inner);overflow:hidden;display:flex;flex-direction:column;z-index:10}
+.panel.hidden{display:none}
+.field{display:flex;align-items:center;gap:10px;height:58px;padding:0 20px 0 18px}
+.field svg.mag{flex:none;opacity:.5}
+.flabel{flex:none;font-size:12px;font-weight:500;color:var(--text2);background:var(--chip);border-radius:6px;padding:3px 8px}
+.flabel[hidden],.fhint[hidden]{display:none}
+.fhint{flex:none;font-size:11.5px;color:var(--text3);cursor:pointer}
+#q{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:22px;font-weight:400;color:var(--text);letter-spacing:-0.2px;caret-color:var(--accent)}
+#q::selection{background:var(--accent-soft)}
+#q::placeholder{color:var(--text3)}
+
+.counts{display:flex;align-items:center;gap:4px;padding:0 14px 8px 14px}
+.cc{position:relative;display:inline-flex;align-items:baseline;gap:5px;height:24px;line-height:24px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:500;color:var(--text2);cursor:default;user-select:none}
+.cc:hover{background:var(--hover)}
+.cc .n{color:var(--text3);font-variant-numeric:tabular-nums;font-weight:400}
+.cc.on{background:var(--accent-soft);color:var(--accent)}
+.cc.on .n{color:var(--accent);opacity:.75}
+.cc.zero{opacity:.38}
+.cc .wb{position:absolute;top:1px;right:-1px;min-width:14px;height:14px;line-height:14px;padding:0 4px;border-radius:7px;background:var(--accent);color:#fff;font-size:9.5px;font-weight:700;text-align:center}
+.cc.has-wb{padding-right:15px}
+.divider{height:0.5px;background:var(--sep)}
+
+.list{max-height:440px;overflow-y:auto;padding:6px 8px;scrollbar-width:thin}
+.sect{display:flex;justify-content:space-between;align-items:baseline;padding:8px 10px 4px;font-size:11.5px;font-weight:600;color:var(--text3)}
+.sect span:last-child{font-weight:400;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:10px;cursor:default}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent);color:var(--sel-text)}
+.row.tall{padding-top:7px;padding-bottom:7px}
+.row .kind{flex:none;width:58px;font-size:11px;font-weight:500;color:var(--text3);white-space:nowrap}
+.row.sel .kind{color:var(--sel-text2)}
+.row .main{flex:1;min-width:0}
+.row .l1{display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.row .l2{font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.row.sel .l2{color:var(--sel-text2)}
+.row .t{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.row .s{font-size:12.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;flex:0 10000 auto;min-width:40px}
+.row.sel .s{color:var(--sel-text2)}
+.row .s .prof{font-size:10.5px;font-weight:600;letter-spacing:.2px;color:var(--text3)}
+.row.sel .s .prof{color:var(--sel-text2)}
+.row .s .wait{color:var(--accent);font-weight:500}
+.row.sel .s .wait{color:#fff}
+.row .t em{font-style:normal;font-weight:700;color:var(--accent)}
+.row.sel .t em{color:#fff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.row .when{flex:none;font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums}
+.row.sel .when{color:var(--sel-text2)}
+.row .hint{flex:none;display:none;align-items:center;gap:5px;font-size:12px;color:var(--sel-text2)}
+.row.sel .hint{display:inline-flex}
+.row .hint kbd{font:inherit;font-size:11px;background:rgba(255,255,255,0.22);border-radius:4px;padding:1px 5px;color:#fff}
+.empty{padding:22px;text-align:center;color:var(--text3)}
+
+.ic{position:relative;flex:none;width:24px;height:24px;border-radius:6.5px;display:flex;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 0.5px rgba(0,0,0,0.12)}
+.ic span{font-size:12.5px;font-weight:700;line-height:1;letter-spacing:-0.3px}
+.ic .mono{font-family:ui-monospace,Menlo,monospace;font-size:10.5px}
+.ic svg{width:16px;height:16px}
+.badge{position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,0.15);display:flex;align-items:center;justify-content:center}
+.badge.win::after{content:"";width:7px;height:5px;border:1.3px solid #555;border-top-width:2.2px;border-radius:1.5px}
+.badge.code{background:#1d1d1f}
+.badge.code::after{content:">";color:#fff;font:700 9px/1 ui-monospace,Menlo,monospace;margin-top:-1px}
+.st{position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1.5px var(--ring)}
+.st.waiting{background:var(--accent)}
+.st.running{background:#8e8e93;animation:pulse 1.8s ease-in-out infinite}
+.row.sel .st{box-shadow:0 0 0 1.5px var(--accent)}
+.row.sel .st.waiting{background:#fff}
+.row.sel .st.running{background:rgba(255,255,255,0.85)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.75)}}
+@media (prefers-reduced-motion: reduce){.st.running{animation:none}}
+
+.foot{display:flex;align-items:center;gap:14px;height:38px;padding:0 14px 0 18px;border-top:0.5px solid var(--sep);font-size:12px;color:var(--text2)}
+.foot .left{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot .k{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.foot kbd,.note kbd,.wake kbd,.modes kbd{font:inherit;font-size:11px;min-width:18px;text-align:center;background:var(--key-bg);border:0.5px solid var(--key-edge);border-radius:5px;padding:1px 5px;color:var(--text)}
+
+.actions{position:absolute;right:12px;bottom:46px;width:300px;border-radius:14px;background:var(--panel-bg);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  border:0.5px solid var(--panel-edge);box-shadow:0 18px 50px rgba(0,0,0,0.25);padding:6px;display:none}
+.actions.open{display:block}
+.actions .hd{font-size:11.5px;color:var(--text3);font-weight:600;padding:6px 8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actions .a{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 9px;border-radius:7px;font-size:13px}
+.actions .a.sel{background:var(--accent);color:#fff}
+.actions .a kbd{font:inherit;font-size:11px;opacity:.6}
+
+.toast{position:fixed;left:50%;bottom:88px;transform:translate(-50%,8px);background:var(--toast-bg);color:var(--toast-fg);font-size:13px;padding:9px 16px;border-radius:12px;opacity:0;pointer-events:none;z-index:20;
+  transition:opacity .14s ease, transform .14s ease;max-width:720px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 10px 30px rgba(0,0,0,0.25)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast b{font-weight:600}
+
+.wake{position:fixed;left:50%;top:30vh;transform:translateX(-50%);color:var(--text2);font-size:14px;display:none;background:var(--note-bg);padding:10px 16px;border-radius:12px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);z-index:6}
+.wake.on{display:block}
+
+/* mockup-only controls: dashed edge so nobody mistakes them for product UI */
+.modes{position:fixed;left:16px;top:38px;z-index:15;background:var(--note-bg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px dashed var(--text3);border-radius:12px;padding:8px 10px 9px;font-size:11.5px;color:var(--text2)}
+.modes .lbl{font-size:10.5px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);margin-bottom:6px}
+.seg{display:flex;background:var(--chip);border-radius:8px;padding:2px}
+.seg button{font:inherit;font-size:12px;color:var(--text);background:transparent;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--win-bg);box-shadow:0 1px 3px rgba(0,0,0,0.15);font-weight:600}
+.modes .fk{margin-top:6px;color:var(--text3)}
+
+.note{position:fixed;right:16px;top:38px;width:300px;max-height:calc(100vh - 120px);overflow:auto;background:var(--note-bg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px dashed var(--text3);border-radius:14px;padding:12px 14px 10px;font-size:11.5px;line-height:1.45;color:var(--text);z-index:15}
+.note h4{margin:0 0 6px;font-size:12px;font-weight:700}
+.note h4 small{font-weight:500;color:var(--text2)}
+.note ol{margin:0;padding-left:17px}
+.note li{margin-bottom:5px}
+.note .try{margin-top:8px;padding-top:7px;border-top:0.5px solid var(--sep);color:var(--text2)}
+.note .close{position:absolute;right:10px;top:8px;color:var(--text3);cursor:pointer;font-size:13px}
+@media (max-width:1280px){.note{display:none}}
+</style>
+</head>
+<body>
+
+<!-- fake desktop -->
+<div class="menubar"><b id="mbApp">Xcode</b><span class="dim">File</span><span class="dim">Edit</span><span class="dim">View</span><span class="dim">Window</span><span class="dim">Help</span><span class="sp"></span><span class="dim">Sun Dec 6&nbsp;&nbsp;10:42 AM</span></div>
+<div class="fwin front" id="xcodeWin" style="left:4vw;top:7vh;width:52vw;height:64vh">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>Lightspeed — PanelController.swift</div>
+  <div style="display:flex;height:100%"><div style="width:22%;border-right:0.5px solid var(--win-line)"><div class="ln"></div><div class="ln" style="width:60%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:50%"></div></div>
+  <div style="flex:1"><div class="ln" style="width:40%"></div><div class="ln" style="width:72%"></div><div class="ln" style="width:58%"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:35%"></div><div class="ln" style="width:64%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:44%"></div></div></div>
+</div>
+<div class="fwin" id="chromeWin" style="left:42vw;top:20vh;width:52vw;height:60vh">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="tabs"><span class="cur">Add omnibox scoping #412</span><span>Q1 Planning</span><span>Hacker News</span><span>LS-142</span></div></div>
+  <div class="omni">github.com/lightspeed-app/lightspeed/pull/412</div>
+  <div class="ln" style="width:30%;height:14px;margin-top:14px"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:74%"></div><div class="ln" style="width:62%"></div><div class="ln" style="width:85%"></div>
+</div>
+<div class="dock" id="dock"></div>
+
+<div class="wake" id="wake">Press <kbd>⌃</kbd> <kbd>Space</kbd>, or click anywhere, to summon Lightspeed</div>
+
+<!-- mockup control: how the panel was summoned -->
+<div class="modes" id="modes">
+  <div class="lbl">Mockup control · Summoned by</div>
+  <div class="seg" id="seg">
+    <button data-m="space" class="on">⌘Space</button>
+    <button data-m="L">⌘L in Chrome</button>
+    <button data-m="T">⌘T in Chrome</button>
+  </div>
+  <div class="fk"><kbd>F1</kbd> <kbd>F2</kbd> <kbd>F3</kbd> switch · <kbd>F2</kbd> twice = ⌘L again</div>
+</div>
+
+<!-- the launcher -->
+<div class="panel" id="panel" role="dialog" aria-label="Lightspeed">
+  <div class="field">
+    <svg class="mag" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg>
+    <span class="flabel" id="flabel" hidden></span>
+    <input id="q" autocomplete="off" spellcheck="false" autofocus>
+    <span class="fhint" id="fhint" hidden title="Press ⌘L (F2 here) again">⌘L again → Chrome’s address bar</span>
+  </div>
+  <div class="counts" id="counts"></div>
+  <div class="divider"></div>
+  <div class="list" id="list" role="listbox"></div>
+  <div class="foot" id="foot"></div>
+  <div class="actions" id="actions"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="note" id="note">
+  <span class="close" id="noteX">×</span>
+  <h4>Direction A, round 2 <small>· decisions to react to</small></h4>
+  <ol>
+    <li><b>The counts under the field are the scopes.</b> Each source shows how many rows match as you type. <kbd>⇥</kbd>/<kbd>⇧⇥</kbd> steps through them and <kbd>⌃1</kbd>–<kbd>⌃5</kbd> jumps to one. A source with no matches dims and <kbd>⇥</kbd> skips it. Prefixes and the in-field chip are gone.</li>
+    <li><b>Ranking goes by match tier, then recency.</b> Tiers: title starts with it, a word starts with it, initials, a word in the host or path, anywhere in the title, scattered letters. Another letter mostly removes rows and rarely reorders the ones left. At 3+ letters scattered matches drop out when anything better exists.</li>
+    <li><b>Claude sessions show status on the icon.</b> A pulsing grey dot means running and a blue dot means waiting for you. Waiting sessions keep their recency spot, so <kbd>⌘Space</kbd> <kbd>↵</kbd> still flips back, and the Claude count carries a blue badge.</li>
+    <li><b>The selected row grows one line:</b> a session's last message, or a tab's full URL and profile. Every other row stays one line.</li>
+    <li><b>The type label sits after the icon.</b> The right edge holds only the time and, on the selected row, the verb.</li>
+    <li><b>Lightspeed can take over ⌘L and ⌘T in Chrome</b> (top-left control). ⌘L prefills the current URL and <kbd>↵</kbd> goes there in the same tab. ⌘T opens new tabs but offers the already-open tab first. Both add History and Bookmark rows and put web rows ahead of apps.</li>
+  </ol>
+  <div class="try">Try: type <i>lightspeed</i> slowly, <i>waiting</i>, <i>fat</i> (initials), <i>gmail</i> (two profiles), <kbd>⇥</kbd> through the counts. Then <kbd>F3</kbd> and type <i>linear.app</i>, or <kbd>F2</kbd> and type <i>swift</i>.</div>
+</div>
+
+<script>
+/* ---------------- icons ---------------- */
+const IC = {
+  chrome:{bg:'conic-gradient(from -30deg,#EA4335 0 120deg,#FBBC05 0 240deg,#34A853 0)',svg:'<circle cx="10" cy="10" r="4.8" fill="#fff"/><circle cx="10" cy="10" r="3.3" fill="#1A73E8"/>'},
+  claude:{bg:'#D97757',svg:'<g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M10 3.5v13M3.5 10h13M5.4 5.4l9.2 9.2M14.6 5.4l-9.2 9.2"/></g>'},
+  xcode:{bg:'linear-gradient(180deg,#5AB8FF,#1460D6)',svg:'<path d="M5 15.5l7-7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M10 4.5l5.5 5.5-2 2L8 6.5z" fill="#fff"/>'},
+  slack:{bg:'#4A154B',t:'#'},
+  figma:{bg:'#1E1E1E',svg:'<circle cx="8" cy="5.5" r="2.5" fill="#F24E1E"/><circle cx="12" cy="5.5" r="2.5" fill="#FF7262"/><circle cx="8" cy="10" r="2.5" fill="#A259FF"/><circle cx="12" cy="10" r="2.5" fill="#1ABCFE"/><circle cx="8" cy="14.5" r="2.5" fill="#0ACF83"/>'},
+  terminal:{bg:'#1d1d1f',t:'&gt;_',mono:1},
+  finder:{bg:'linear-gradient(90deg,#3FA9F5 50%,#DCEFFF 50%)',svg:'<path d="M7 7v2M13 7v2M6 13c2.5 2 5.5 2 8 0" stroke="#123" stroke-width="1.6" stroke-linecap="round" fill="none"/>'},
+  notes:{bg:'linear-gradient(180deg,#FFD84D 32%,#fff 32%)',svg:'<path d="M5 10h10M5 13h10M5 16h6" stroke="#c9c9c9" stroke-width="1.2"/>'},
+  safari:{bg:'linear-gradient(180deg,#3BC6FF,#1478F0)',svg:'<circle cx="10" cy="10" r="7" fill="#fff"/><path d="M13.5 6.5L11 11 6.5 13.5 9 9z" fill="#FF3B30"/>'},
+  calendar:{bg:'linear-gradient(180deg,#FF3B30 30%,#fff 30%)',t:'6',fg:'#1d1d1f'},
+  linear:{bg:'linear-gradient(135deg,#8188F8,#5E6AD2)',svg:'<circle cx="10" cy="10" r="6" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M5.5 11.5l3 3" stroke="#fff" stroke-width="1.8"/>'},
+  settings:{bg:'linear-gradient(180deg,#a3a8ae,#5f6368)',svg:'<circle cx="10" cy="10" r="5.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-dasharray="2.2 1.6"/><circle cx="10" cy="10" r="2" fill="#fff"/>'},
+  music:{bg:'linear-gradient(180deg,#FF5B6E,#FA233B)',svg:'<path d="M8 14.5V5.5l7-1.5v9" stroke="#fff" stroke-width="1.6" fill="none"/><circle cx="6.5" cy="14.5" r="1.8" fill="#fff"/><circle cx="13.5" cy="13" r="1.8" fill="#fff"/>'},
+  preview:{bg:'linear-gradient(180deg,#86C5FF,#3478F6)',svg:'<rect x="5" y="5" width="10" height="10" rx="1.5" fill="#fff"/><path d="M6 13l3-3 2 2 1.5-1.5L14 13z" fill="#3478F6"/>'},
+  activity:{bg:'#1d1d1f',svg:'<path d="M3.5 11h3l2-5 3 8 2-3h3" stroke="#34C759" stroke-width="1.6" fill="none" stroke-linejoin="round"/>'},
+  zed:{bg:'#0751CF',t:'Z'},
+  messages:{bg:'linear-gradient(180deg,#5CF777,#0BC33A)',svg:'<path d="M10 4.5c3.6 0 6 2.1 6 4.8s-2.4 4.8-6 4.8c-.7 0-1.4-.1-2-.3L5 15l.8-2.5C4.7 11.6 4 10.5 4 9.3 4 6.6 6.4 4.5 10 4.5z" fill="#fff"/>'},
+  github:{bg:'#1f2328',svg:'<circle cx="10" cy="10" r="5.6" fill="#fff"/><circle cx="8" cy="9.5" r="1" fill="#1f2328"/><circle cx="12" cy="9.5" r="1" fill="#1f2328"/><path d="M5.6 6.2L6 3.8l2 1.6M14.4 6.2L14 3.8l-2 1.6" fill="#fff"/>'},
+  gdocs:{bg:'#1A73E8',svg:'<rect x="5.5" y="3.5" width="9" height="13" rx="1.2" fill="#fff"/><path d="M7.5 8h5M7.5 10.5h5M7.5 13h3" stroke="#1A73E8" stroke-width="1.1"/>'},
+  hn:{bg:'#FF6600',t:'Y'},
+  appledev:{bg:'#1d1d1f',t:'&lt;/&gt;',mono:1},
+  so:{bg:'#F48024',svg:'<path d="M5 12v4h10v-4" stroke="#fff" stroke-width="1.6" fill="none"/><path d="M7 13.5h6M7.3 11l5.8 1M8.2 8.5l5.4 2.3M9.8 6.2l4.6 3.6" stroke="#fff" stroke-width="1.4"/>'},
+  gmail:{bg:'#fff',svg:'<path d="M4 6.5v8h2.5V9.3L10 12l3.5-2.7v5.2H16v-8l-6 4.5z" fill="#EA4335"/>'},
+  raycast:{bg:'#FF6363',svg:'<path d="M6 10l4-4 4 4-4 4z" fill="none" stroke="#fff" stroke-width="1.8"/>'},
+  youtube:{bg:'#FF0000',svg:'<path d="M8 6.5v7l6-3.5z" fill="#fff"/>'},
+  trail:{bg:'#2F6B3A',svg:'<path d="M3.5 15l4.5-7 3 4.5 2-3 3.5 5.5z" fill="#fff"/>'},
+  vercel:{bg:'#000',svg:'<path d="M10 5l6 10H4z" fill="#fff"/>'},
+  site:{bg:'linear-gradient(180deg,#6E7BFF,#3D49D6)',t:'L'},
+  gcal:{bg:'#fff',t:'31',fg:'#1A73E8'},
+  globe:{bg:'linear-gradient(180deg,#8E9BAE,#58677D)',svg:'<circle cx="10" cy="10" r="6" fill="none" stroke="#fff" stroke-width="1.4"/><ellipse cx="10" cy="10" rx="2.6" ry="6" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M4 10h12" stroke="#fff" stroke-width="1.2"/>'},
+  google:{bg:'#fff',t:'G',fg:'#4285F4'},
+};
+function iconHTML(k, badge, status){
+  const d = IC[k] || IC.globe;
+  const inner = d.svg ? `<svg viewBox="0 0 20 20">${d.svg}</svg>` : `<span class="${d.mono?'mono':''}" style="color:${d.fg||'#fff'}">${d.t}</span>`;
+  const st = status && status !== 'idle' ? `<i class="st ${status}"></i>` : '';
+  return `<div class="ic" style="background:${d.bg}">${inner}${badge?`<i class="badge ${badge}"></i>`:''}${st}</div>`;
+}
+
+/* ---------------- data ---------------- */
+// mru = minutes since last focused (null = not used recently). visited = minutes since a History row was visited.
+let N = 0;
+const T = (title, url, icon, profile, mru) => ({id:'t'+(N++), type:'tab', title, url, host:url.split('/')[0], icon, profile, mru});
+const C = (title, kind, path, status, mru, last) => ({id:'c'+(N++), type:'claude', title, kind, path, status, icon:'claude', mru, last});
+const W = (title, app, icon, mru) => ({id:'w'+(N++), type:'window', title, app, icon, mru});
+const A = (title, icon, running, mru, kw) => ({id:'a'+(N++), type:'app', title, icon, running, mru, kw});
+const H = (title, url, icon, visited) => ({id:'h'+(N++), type:'history', title, url, host:url.split('/')[0], icon, visited});
+const B = (title, url, icon, folder) => ({id:'b'+(N++), type:'bookmark', title, url, host:url.split('/')[0], icon, folder});
+
+const ITEMS = [
+  // Chrome tabs: two profiles
+  T('Add omnibox scoping to launcher · Pull Request #412','github.com/lightspeed-app/lightspeed/pull/412','github','Work',1),
+  T('Fix flaky auth test in CI · Pull Request #398','github.com/acme/api/pull/398','github','Work',95),
+  T('lightspeed-app/lightspeed: Keyboard-first launcher','github.com/lightspeed-app/lightspeed','github','Work',300),
+  T('Q1 Planning — Lightspeed roadmap','docs.google.com/document/d/1qP3/edit','gdocs','Work',22),
+  T('Launcher keyboard spec','docs.google.com/document/d/8xKe/edit','gdocs','Work',140),
+  T('LS-142 Tab scoping chip in search field','linear.app/lightspeed/issue/LS-142','linear','Work',9),
+  T('My issues · Linear','linear.app/lightspeed/my-issues','linear','Work',260),
+  T('NSPanel | Apple Developer Documentation','developer.apple.com/documentation/appkit/nspanel','appledev','Work',180),
+  T('Enumerate windows with the Accessibility API - Stack Overflow','stackoverflow.com/questions/7422666','so','Work',420),
+  T('Inbox (3) - andy@lightspeed.app - Gmail','mail.google.com/mail/u/0/#inbox','gmail','Work',55),
+  T('Inbox (12) - Gmail','mail.google.com/mail/u/1/#inbox','gmail','Personal',210),
+  T('Hacker News','news.ycombinator.com','hn','Personal',38),
+  T('Show HN: A keyboard-first window switcher for macOS','news.ycombinator.com/item?id=46120331','hn','Personal',41),
+  T('Raycast Store','raycast.com/store','raycast','Personal',1500),
+  T('WWDC26: What’s new in AppKit - YouTube','youtube.com/watch?v=kD8x2','youtube','Personal',2900),
+  T('Kalalau Trail, Kauai - AllTrails','alltrails.com/trail/us/hawaii/kalalau-trail','trail','Personal',3300),
+  T('Weekend plan - Google Docs','docs.google.com/document/d/3mZa/edit','gdocs','Personal',4100),
+  // Claude sessions (status: running | waiting | idle)
+  C('Lightspeed launcher design','Claude Code','~/code/lightspeed','running',2,'Claude: Wiring the counts row to the tier ranker, then I’ll rerun the stability check.'),
+  C('Refactor PanelController','Claude Code','~/code/lightspeed','running',6,'Claude: Split PanelController into a view model and a thin NSPanel subclass, tests running.'),
+  C('Fix flaky auth test','Claude Code','~/code/api','waiting',12,'Claude: Should I delete the retry wrapper, or keep it behind a flag for one release?'),
+  C('Chrome tab enumeration via AppleScript','Claude Code','~/code/lightspeed','waiting',40,'Claude: AppleScript is slow with 200+ tabs. Want me to try the CDP route instead?'),
+  C('Debug Chrome profile detection','Claude Code','~/code/lightspeed','idle',150,'You: Profile 2 shows up as “Default”, can you check Local State?'),
+  C('Lightspeed menu bar icon','Claude Code','~/code/lightspeed','idle',700,'Claude: Added the template image and a 1x/2x pair; the icon now follows the menu bar tint.'),
+  C('Lightspeed settings window','Claude Code','~/code/lightspeed','idle',1600,'Claude: The settings window now uses a single SwiftUI Form with three tabs.'),
+  C('Fuzzy ranking algorithm','Claude Code','~/code/lightspeed','idle',1320,'Claude: Tiered ranking is in; ties fall back to recency, then title.'),
+  C('Migrate Convex schema to v3','Claude Code','~/code/rabbit','idle',2880,'Claude: Migration ran on staging; 3 documents needed a manual fix, listed in MIGRATION.md.'),
+  C('Release notes for 0.4','Claude Code','~/code/lightspeed','idle',8600,'You: Shorter, and lead with the Chrome profiles fix.'),
+  C('Draft newsletter intro','Chat','','idle',1440,'Claude: Here’s a version that opens with the kayak story instead of the stats.'),
+  C('Explain AXUIElement focus rules','Chat','','idle',7200,'Claude: kAXFocusedWindow only updates after the app activates, which is why you saw the old window.'),
+  C('Write onboarding copy','Chat','','idle',9800,'You: Make the permissions screen less scary.'),
+  // Windows
+  W('Lightspeed — PanelController.swift','Xcode','xcode',0),
+  W('lightspeed — zsh — 120×40','Terminal','terminal',14),
+  W('api — npm test — 96×30','Terminal','terminal',118),
+  W('#design — Slack','Slack','slack',17),
+  W('Lightspeed panel v3','Figma','figma',30),
+  W('Downloads','Finder','finder',600),
+  W('Launcher ideas','Notes','notes',75),
+  // Apps
+  A('Google Chrome','chrome',true,1,'browser'),
+  A('Claude','claude',true,2,'ai anthropic'),
+  A('Xcode','xcode',true,0,'ide swift'),
+  A('Terminal','terminal',true,14,'shell zsh'),
+  A('Slack','slack',true,17,'chat'),
+  A('Figma','figma',true,30,'design'),
+  A('Finder','finder',true,600,'files'),
+  A('Notes','notes',true,75,''),
+  A('Messages','messages',true,null,'imessage sms'),
+  A('Safari','safari',false,null,'browser'),
+  A('Calendar','calendar',false,null,'events'),
+  A('Linear','linear',false,null,'issues'),
+  A('Zed','zed',false,null,'editor'),
+  A('System Settings','settings',false,null,'preferences'),
+  A('Music','music',false,null,''),
+  A('Preview','preview',false,null,'pdf images'),
+  A('Activity Monitor','activity',false,null,'cpu memory'),
+];
+// Only offered when summoned from Chrome (⌘L / ⌘T) and only once you type
+const WEB = [
+  H('Swift Concurrency | Apple Developer Documentation','developer.apple.com/documentation/swift/concurrency','appledev',300),
+  H('Releases · lightspeed-app/lightspeed','github.com/lightspeed-app/lightspeed/releases','github',1500),
+  H('Linear Changelog','linear.app/changelog','linear',2600),
+  H('Lightspeed — keyboard-first launcher (localhost)','localhost:3000','site',90),
+  H('Vercel — lightspeed-site deployments','vercel.com/lightspeed/lightspeed-site/deployments','vercel',720),
+  H('Ask HN: How do you manage 200 open tabs?','news.ycombinator.com/item?id=46098812','hn',4300),
+  H('NSWorkspace | Apple Developer Documentation','developer.apple.com/documentation/appkit/nsworkspace','appledev',5000),
+  B('Lightspeed CI','github.com/lightspeed-app/lightspeed/actions','github','Work'),
+  B('Team calendar','calendar.google.com/calendar/u/0/r/week','gcal','Work'),
+  B('Design system — Figma','figma.com/file/Lt7s/Lightspeed-Design-System','figma','Work'),
+  B('Human Interface Guidelines: Panels','developer.apple.com/design/human-interface-guidelines/panels','appledev','Work'),
+  B('Expense report','docs.google.com/spreadsheets/d/9aQr/edit','gdocs','Work'),
+];
+let frontId = ITEMS.find(i=>i.type==='window' && i.app==='Xcode').id;
+
+const SCOPE_ORDER = [null, 'tab', 'claude', 'window', 'app'];
+const SCOPE_LABEL = {null:'All', tab:'Tabs', claude:'Claude', window:'Windows', app:'Apps'};
+const scopeOf = it => (it.type==='history' || it.type==='bookmark') ? 'tab' : it.type;
+const KIND = {tab:'Tab', claude:'Claude', window:'Window', app:'App', web:'Web', google:'Web', ask:'Ask', history:'History', bookmark:'Bookmark'};
+
+/* ---------------- helpers ---------------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago = m => m==null ? '' : m<1 ? 'now' : m<60 ? Math.round(m)+'m ago' : m<1440 ? Math.round(m/60)+'h ago' : m<2880 ? 'yesterday' : Math.round(m/1440)+'d ago';
+const isWS = (t,k) => k===0 || /[\s\-—_/.·#:(|,]/.test(t[k-1]);
+const range = (a,b) => { const r=[]; for(let i=a;i<b;i++) r.push(i); return r; };
+
+function secText(it){ // searchable text outside the title
+  switch(it.type){
+    case 'tab': return `${it.url} ${it.profile}`;
+    case 'claude': return `${it.kind} ${it.path} ${it.status==='waiting'?'waiting for you':it.status==='running'?'running':''}`;
+    case 'window': return it.app;
+    case 'app': return it.kw || '';
+    case 'history': return `${it.url} history`;
+    case 'bookmark': return `${it.url} ${it.folder} bookmark`;
+  }
+  return '';
+}
+function subHTML(it){
+  switch(it.type){
+    case 'tab': return `${esc(it.host)} · <span class="prof">${esc(it.profile)}</span>`;
+    case 'claude': {
+      const where = it.path || 'Chat';
+      const st = it.status==='waiting' ? ' · <span class="wait">waiting for you</span>' : it.status==='running' ? ' · running' : '';
+      return esc(where) + st;
+    }
+    case 'window': return esc(it.app);
+    case 'app': return it.running ? 'Running' : 'Application';
+    case 'history': return esc(it.host);
+    case 'bookmark': return `${esc(it.host)} · <span class="prof">${esc(it.folder)}</span>`;
+    default: return esc(it.sub || '');
+  }
+}
+function whenOf(it){
+  if(it.type==='history') return ago(it.visited);
+  if(it.type==='app' || it.type==='bookmark') return '';
+  return ago(it.mru);
+}
+function line2(it){
+  if(it.type==='claude') return esc(it.last);
+  if(it.type==='tab') return esc('https://' + it.url) + ` · ${esc(it.profile)} profile`;
+  if(it.type==='history' || it.type==='bookmark') return esc('https://' + it.url);
+  return '';
+}
+const isWebish = t => t==='web' || t==='google' || t==='history' || t==='bookmark';
+function verbOf(it){
+  if(isWebish(it.type)) return mode==='L' ? 'Go' : it.type==='google' ? 'Search' : 'Open';
+  switch(it.type){
+    case 'tab': return 'Switch'; case 'claude': return 'Resume'; case 'window': return 'Switch';
+    case 'app': return it.running ? 'Switch' : 'Open'; case 'ask': return 'Ask';
+  }
+}
+
+/* ---------- tiered matching ----------
+   6 title starts with query · 5 a title word starts with it · 4 initials (acronym)
+   3 a word in host/path/app/status starts with it · 2 substring anywhere · 1 scattered letters in title */
+function tokTier(tok, title, sec){
+  if(title.startsWith(tok)) return {tier:6, idx:range(0,tok.length)};
+  for(let k=1;k<title.length;k++) if(isWS(title,k) && title.startsWith(tok,k)) return {tier:5, idx:range(k,k+tok.length)};
+  if(tok.length >= 2){
+    const ii = []; let qi = 0;
+    for(let k=0;k<title.length && qi<tok.length;k++) if(isWS(title,k) && title[k]===tok[qi]){ ii.push(k); qi++; }
+    if(qi === tok.length) return {tier:4, idx:ii};
+  }
+  if(sec.split(/[^a-z0-9]+/).some(w => w && w.startsWith(tok))) return {tier:3, idx:null};
+  const i = title.indexOf(tok);
+  if(i >= 0) return {tier:2, idx:range(i,i+tok.length)};
+  if(sec.includes(tok)) return {tier:2, idx:null};
+  // scattered subsequence, with a minimum quality bar
+  let ti=0, s=0, prev=-2; const idx=[];
+  for(const c of tok){
+    let k=-1;
+    if(title[ti]===c) k=ti;
+    else { let first=-1; for(let j=ti;j<title.length;j++){ if(title[j]!==c) continue; if(first<0) first=j; if(isWS(title,j)){ k=j; break; } } if(k<0) k=first; }
+    if(k<0) return null;
+    s += k===prev+1 ? 8 : isWS(title,k) ? 9 : 1; s -= Math.min(k-ti,12)*0.15;
+    idx.push(k); prev=k; ti=k+1;
+  }
+  return s >= tok.length*3.2 ? {tier:1, idx} : null;
+}
+function tierOf(it, ql, tokens){
+  const title = it.title.toLowerCase();
+  if(title.startsWith(ql)) return {tier:6, hl:new Set(range(0,ql.length))};
+  const sec = secText(it).toLowerCase();
+  let tier = 7; const hl = new Set();
+  for(const tok of tokens){
+    const r = tokTier(tok, title, sec);
+    if(!r) return null;
+    tier = Math.min(tier, r.tier);
+    if(r.idx) r.idx.forEach(i=>hl.add(i));
+  }
+  return {tier, hl};
+}
+const rec = it => it.mru ?? it.visited ?? (it.running ? 5000 : 1e6);
+function cmpHits(a,b){
+  return (b.tier - a.tier)
+      || (mode!=='space' ? (isWebish(b.it.type)||b.it.type==='tab') - (isWebish(a.it.type)||a.it.type==='tab') : 0)
+      || (rec(a.it) - rec(b.it))
+      || a.it.title.localeCompare(b.it.title);
+}
+function looksLikeUrl(q){
+  if(/\s/.test(q)) return false;
+  return /^https?:\/\/\S+$/i.test(q) || /^(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/i.test(q)
+      || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(q);
+}
+const normUrl = u => u.toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/+$/,'');
+function findOpenTab(q){
+  const n = normUrl(q);
+  const tabs = ITEMS.filter(i=>i.type==='tab').sort((a,b)=>rec(a)-rec(b));
+  return tabs.find(t=>normUrl(t.url)===n) || (!n.includes('/') ? tabs.find(t=>t.host===n) : null) || null;
+}
+function hlTitle(title, hl){
+  if(!hl || !hl.size) return esc(title);
+  let out='', open=false;
+  for(let i=0;i<title.length;i++){
+    const on = hl.has(i);
+    if(on && !open){ out+='<em>'; open=true; }
+    if(!on && open){ out+='</em>'; open=false; }
+    out += esc(title[i]);
+  }
+  return out + (open?'</em>':'');
+}
+
+/* ---------------- state ---------------- */
+const $ = id => document.getElementById(id);
+const panel=$('panel'), input=$('q'), list=$('list'), countsEl=$('counts'), foot=$('foot'), actionsEl=$('actions'), toastEl=$('toast');
+let mode='space', prefill=null, scope=null, rows=[], sel=0, header=null, counts={}, actOpen=false, actSel=0, actList=[];
+
+function query(){ return (mode==='L' && input.value===prefill) ? '' : input.value.trim(); }
+function currentTab(){
+  const f = ITEMS.find(i=>i.id===frontId);
+  return f && f.type==='tab' ? f : ITEMS.filter(i=>i.type==='tab').sort((a,b)=>rec(a)-rec(b))[0];
+}
+
+function compute(){
+  const q = query();
+  header = null;
+  counts = {null:0, tab:0, claude:0, window:0, app:0};
+  if(!q){
+    ITEMS.forEach(it => { counts[it.type]++; counts.null++; });
+    let r;
+    if(scope){
+      r = ITEMS.filter(it=>it.type===scope).sort((a,b)=>rec(a)-rec(b) || a.title.localeCompare(b.title));
+      header = {l:SCOPE_LABEL[scope], r:`${r.length}, most recent first`};
+    } else {
+      r = ITEMS.filter(it => it.mru!=null && it.id!==frontId)
+        .filter(it => !(it.type==='app' && (it.title==='Google Chrome' || it.title==='Claude' || ITEMS.some(w=>w.type==='window' && w.app===it.title && w.mru!=null))))
+        .sort((a,b)=>a.mru-b.mru).slice(0,9);
+      const f = ITEMS.find(i=>i.id===frontId);
+      header = {l:'Recent', r: f ? (mode==='L' ? 'Current tab: ' : 'In front: ') + f.title : ''};
+    }
+    return r.map(it=>({it, hl:null}));
+  }
+  const ql = q.toLowerCase(), tokens = ql.split(/\s+/).filter(Boolean);
+  const pool = mode==='space' ? ITEMS : ITEMS.concat(WEB);
+  let hits = [];
+  for(const it of pool){ const m = tierOf(it, ql, tokens); if(m) hits.push({it, tier:m.tier, hl:m.hl}); }
+  const qlen = ql.replace(/\s/g,'').length;
+  if(qlen === 1) hits = hits.filter(h=>h.tier>=5);                       // one letter: word starts only
+  else if(qlen >= 3 && hits.some(h=>h.tier>=2)) hits = hits.filter(h=>h.tier>=2);
+  hits.sort(cmpHits);
+  hits.forEach(h => { counts[scopeOf(h.it)]++; counts.null++; });
+
+  const out = [];
+  let dup = null;
+  if(looksLikeUrl(q)){
+    const url = /^https?:\/\//i.test(q) ? q : 'https://' + q;
+    if(mode==='T'){ dup = findOpenTab(q); if(dup) out.push({it:dup, hl:null, dup:true}); }
+    const title = mode==='L' ? `Go to ${q}` : mode==='T' ? `Open ${q} in new tab` : `Open ${q}`;
+    const sub = mode==='L' ? 'in the current tab' : mode==='T' ? 'new Chrome tab' : 'in Google Chrome';
+    out.push({it:{id:'url', type:'web', title, sub, icon:'globe', url}});
+  }
+  out.push(...hits.filter(h => (!scope || scopeOf(h.it)===scope) && h.it!==dup).slice(0,40));
+  out.push({it:{id:'ask', type:'ask', title:`Ask Claude: ${q}`, sub:'new chat', icon:'claude', q}});
+  out.push({it:{id:'google', type:'google', title:`Search Google for “${q}”`, sub: mode==='L' ? 'in the current tab' : mode==='T' ? 'in a new tab' : 'google.com', icon:'google', q}});
+  return out;
+}
+
+function render(keepSel){
+  rows = compute();
+  if(!keepSel) sel = 0;
+  sel = Math.max(0, Math.min(sel, rows.length-1));
+  if(scope && counts[scope]===0 && query()) { /* scope kept; its chip shows 0 and the list shows only fallbacks */ }
+  renderCounts(); draw(); renderField(); renderFoot();
+}
+function renderCounts(){
+  const waiting = ITEMS.filter(i=>i.type==='claude' && i.status==='waiting').length;
+  countsEl.innerHTML = SCOPE_ORDER.map((s,i)=>{
+    const n = counts[s];
+    const wb = s==='claude' && waiting ? `<span class="wb" title="${waiting} waiting for you">${waiting}</span>` : '';
+    const cls = ['cc', scope===s?'on':'', (s && n===0)?'zero':'', wb?'has-wb':''].join(' ');
+    return `<span class="${cls}" data-s="${s??''}" title="⌃${i+1}">${SCOPE_LABEL[s]}${s?` <span class="n">${n}</span>`:''}${wb}</span>`;
+  }).join('');
+}
+function draw(){
+  let h = '';
+  if(header) h += `<div class="sect"><span>${esc(header.l)}</span><span>${esc(header.r)}</span></div>`;
+  if(!rows.length) h += `<div class="empty">Nothing here yet</div>`;
+  rows.forEach((r,i)=>{
+    const it = r.it, isSel = i===sel;
+    const badge = it.type==='window' ? 'win' : (it.type==='claude' && it.kind==='Claude Code') ? 'code' : '';
+    const l2 = isSel ? line2(it) : '';
+    const sub = r.dup ? `already open · ${subHTML(it)}` : (it.sub!=null ? esc(it.sub) : subHTML(it));
+    const hint = r.dup ? `Switch to open tab <kbd>↵</kbd>` : `${verbOf(it)} <kbd>↵</kbd>`;
+    h += `<div class="row${isSel?' sel':''}${l2?' tall':''}" data-i="${i}" role="option">
+      ${iconHTML(it.icon, badge, it.status)}
+      <span class="kind">${r.dup ? 'Open tab' : KIND[it.type]}</span>
+      <div class="main"><div class="l1"><span class="t">${hlTitle(it.title, r.hl)}</span><span class="s">${sub}</span></div>${l2?`<div class="l2">${l2}</div>`:''}</div>
+      <span class="when">${whenOf(it)}</span>
+      <span class="hint">${hint}</span>
+    </div>`;
+  });
+  list.innerHTML = h;
+  const el = list.querySelector('.row.sel'); if(el) el.scrollIntoView({block:'nearest'});
+}
+function renderField(){
+  const fl = $('flabel');
+  fl.hidden = mode==='space'; fl.textContent = mode==='L' ? 'Current tab' : 'New tab';
+  $('fhint').hidden = mode!=='L';
+  input.placeholder = scope ? `Search ${SCOPE_LABEL[scope].toLowerCase()}…`
+    : mode==='T' ? 'Search or type a URL' : 'Search tabs, Claude, windows, apps, or type a URL';
+}
+function renderFoot(){
+  const cur = rows[sel] && rows[sel].it;
+  const web = cur && isWebish(cur.type);
+  const alt = mode==='L' ? (web ? 'New Tab' : 'New Window') : mode==='T' ? 'New Window' : (web ? 'New Tab' : 'New Window');
+  const n = rows.filter(r=>!['web','google','ask'].includes(r.it.type)).length;
+  const left = !query() ? (mode==='space' ? 'Lightspeed' : mode==='L' ? 'Lightspeed · from ⌘L' : 'Lightspeed · from ⌘T')
+             : `${n} result${n===1?'':'s'}${scope?' in '+SCOPE_LABEL[scope]:''}`;
+  foot.innerHTML = `<span class="left">${esc(left)}</span>
+    <span class="k"><kbd>↑</kbd><kbd>↓</kbd> Move</span>
+    <span class="k"><kbd>↵</kbd> ${cur ? verbOf(cur) : 'Open'}</span>
+    <span class="k"><kbd>⌘↵</kbd> ${alt}</span>
+    <span class="k"><kbd>⇥</kbd> Scope</span>
+    <span class="k"><kbd>⌘K</kbd> Actions</span>
+    <span class="k"><kbd>esc</kbd></span>`;
+}
+function moveSel(d){ if(!rows.length) return; sel = (sel + d + rows.length) % rows.length; draw(); renderFoot(); }
+function setScope(s){ scope = s; render(); }
+function cycleScope(dir){
+  let i = SCOPE_ORDER.indexOf(scope);
+  for(let n=0;n<SCOPE_ORDER.length;n++){
+    i = (i + dir + SCOPE_ORDER.length) % SCOPE_ORDER.length;
+    const s = SCOPE_ORDER[i];
+    if(s===null || counts[s] > 0){ setScope(s); return; }
+  }
+}
+
+/* ---------------- opening things ---------------- */
+let toastT;
+function toast(html){ toastEl.innerHTML = html; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(()=>toastEl.classList.remove('on'), 2200); }
+function describe(it, alt){
+  const q = s => `“<b>${esc(s)}</b>”`;
+  const tab = currentTab();
+  const webDest = (url, what) => { const w = what || `<b>${esc(url)}</b>`; return mode==='L'
+      ? (alt ? `Open ${w} in a new tab` : `Go to ${w} in the current tab (was ${q(tab.title)})`)
+      : mode==='T' ? (alt ? `Open ${w} in a new window` : `Open ${w} in a new tab`)
+      : `Open ${w} in Chrome${alt?' (new tab)':''}`; };
+  switch(it.type){
+    case 'tab': return alt ? `Move Chrome tab ${q(it.title)} to a new window` : `Switch to Chrome tab ${q(it.title)} · ${esc(it.host)} · ${esc(it.profile)}`;
+    case 'claude': return alt ? `Open Claude session ${q(it.title)} in a new window` : `Resume Claude ${it.kind==='Chat'?'chat':'Code session'} ${q(it.title)}${it.path?' in '+esc(it.path):''}`;
+    case 'window': return alt ? `Open a new ${esc(it.app)} window` : `Bring ${esc(it.app)} window ${q(it.title)} to front`;
+    case 'app': return alt ? `Open a new ${esc(it.title)} window` : (it.running ? `Switch to ${q(it.title)}` : `Launch ${q(it.title)}`);
+    case 'web': case 'history': case 'bookmark': return webDest(it.type==='web' ? it.url : 'https://' + it.url);
+    case 'google': return webDest('', 'a Google search for ' + q(it.q));
+    case 'ask': return `Ask Claude ${q(it.q)} in a new chat${alt?' window':''}`;
+  }
+}
+function open(it, alt){
+  toast(describe(it, alt));
+  if(ITEMS.includes(it) && it.id !== frontId) bringToFront(it);
+  closeActions();
+  hidePanel();
+}
+function bringToFront(it){
+  ITEMS.forEach(x => { if(x.mru != null) x.mru += 0.2; });
+  const prev = ITEMS.find(x=>x.id===frontId); if(prev) prev.mru = 1;
+  it.mru = 0; frontId = it.id;
+  const app = it.type==='tab' ? 'Google Chrome' : it.type==='claude' ? 'Claude' : it.type==='window' ? it.app : it.title;
+  $('mbApp').textContent = app;
+  $('chromeWin').classList.toggle('front', app==='Google Chrome');
+  $('xcodeWin').classList.toggle('front', app!=='Google Chrome');
+}
+function actionsFor(it){
+  const L = []; const push = (label, key, fn) => L.push({label, key, fn});
+  switch(it.type){
+    case 'tab':
+      push('Switch to Tab','↵',()=>open(it)); push('Move to New Window','⌘↵',()=>open(it,true));
+      push('Copy URL','⌘C',()=>toast(`Copied <b>https://${esc(it.url)}</b>`)); push('Close Tab','⌘W',()=>toast(`Close tab “<b>${esc(it.title)}</b>”`)); break;
+    case 'claude':
+      push('Resume Session','↵',()=>open(it)); push('Open in New Window','⌘↵',()=>open(it,true));
+      if(it.path) push('Reveal Project in Finder','⌘R',()=>toast(`Reveal <b>${esc(it.path)}</b> in Finder`));
+      push('Copy Session Link','⌘C',()=>toast('Copied link to session')); push('Archive Session','⌘⌫',()=>toast(`Archive “<b>${esc(it.title)}</b>”`)); break;
+    case 'window':
+      push('Switch to Window','↵',()=>open(it)); push('New '+it.app+' Window','⌘↵',()=>open(it,true));
+      push('Minimize','⌘M',()=>toast('Minimize window')); push('Close Window','⌘W',()=>toast('Close window')); push('Quit '+it.app,'⌘Q',()=>toast(`Quit <b>${esc(it.app)}</b>`)); break;
+    case 'app':
+      push(it.running?'Switch to App':'Open','↵',()=>open(it)); push('New Window','⌘↵',()=>open(it,true));
+      push('Show in Finder','⌘R',()=>toast(`Reveal ${esc(it.title)}.app in Finder`)); if(it.running) push('Quit','⌘Q',()=>toast(`Quit <b>${esc(it.title)}</b>`)); break;
+    default:
+      push(verbOf(it),'↵',()=>open(it)); push(mode==='T'?'Open in New Window':'Open in New Tab','⌘↵',()=>open(it,true));
+      if(it.url) push('Copy URL','⌘C',()=>toast('Copied URL'));
+  }
+  return L;
+}
+function openActions(){ const it = rows[sel] && rows[sel].it; if(!it) return; actList = actionsFor(it); actSel = 0; actOpen = true; renderActions(); }
+function renderActions(){
+  actionsEl.innerHTML = `<div class="hd">${esc(rows[sel].it.title)}</div>` + actList.map((a,i)=>`<div class="a${i===actSel?' sel':''}" data-a="${i}"><span>${esc(a.label)}</span><kbd>${a.key}</kbd></div>`).join('');
+  actionsEl.classList.add('open');
+}
+function closeActions(){ actOpen = false; actionsEl.classList.remove('open'); }
+
+/* ---------------- summoning ---------------- */
+const visible = () => !panel.classList.contains('hidden');
+function showPanel(){
+  panel.classList.remove('hidden'); $('wake').classList.remove('on');
+  scope = null; closeActions();
+  if(mode==='L'){ prefill = 'https://' + currentTab().url; input.value = prefill; }
+  else { prefill = null; input.value = ''; }
+  render(); input.focus(); if(mode==='L') input.select();
+}
+function hidePanel(){
+  panel.classList.add('hidden'); closeActions();
+  setTimeout(()=>{ if(!visible()) $('wake').classList.add('on'); }, 600);
+}
+function setMode(m){
+  if(m==='L' && mode==='L' && visible()){
+    toast('<b>⌘L again</b> passes through to Chrome’s own address bar');
+    hidePanel(); return;
+  }
+  mode = m;
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on', b.dataset.m===m));
+  if(m!=='space'){ const f = ITEMS.find(i=>i.id===frontId); if(!f || f.type!=='tab') bringToFront(currentTab()); }
+  $('wake').innerHTML = m==='space' ? 'Press <kbd>⌃</kbd> <kbd>Space</kbd>, or click anywhere, to summon Lightspeed'
+                                    : `Press <kbd>${m==='L'?'F2':'F3'}</kbd>, or click anywhere, to summon from Chrome`;
+  showPanel();
+}
+
+/* ---------------- events ---------------- */
+input.addEventListener('input', ()=>{ closeActions(); render(); });
+input.addEventListener('keydown', e=>{
+  const it = rows[sel] && rows[sel].it;
+  if(actOpen){
+    if(e.key==='ArrowDown'){ e.preventDefault(); actSel=(actSel+1)%actList.length; renderActions(); return; }
+    if(e.key==='ArrowUp'){ e.preventDefault(); actSel=(actSel-1+actList.length)%actList.length; renderActions(); return; }
+    if(e.key==='Enter'){ e.preventDefault(); const a=actList[actSel]; closeActions(); a.fn(); return; }
+    if(e.key==='Escape' || (e.key.toLowerCase()==='k' && e.metaKey)){ e.preventDefault(); closeActions(); return; }
+  }
+  const digit = /^Digit([1-5])$/.exec(e.code);
+  if(digit && (e.metaKey || e.ctrlKey)){ e.preventDefault(); setScope(SCOPE_ORDER[+digit[1]-1]); return; }
+  if(e.key==='ArrowDown' || (e.ctrlKey && e.key==='n')){ e.preventDefault(); moveSel(1); }
+  else if(e.key==='ArrowUp' || (e.ctrlKey && e.key==='p')){ e.preventDefault(); moveSel(-1); }
+  else if(e.key==='Enter'){ e.preventDefault(); if(it) open(it, e.metaKey); }
+  else if(e.key==='Tab'){ e.preventDefault(); cycleScope(e.shiftKey ? -1 : 1); }
+  else if(e.key==='Backspace' && !input.value && scope){ e.preventDefault(); setScope(null); }
+  else if(e.key==='Escape'){
+    e.preventDefault();
+    if(mode==='L' && input.value!==prefill){ input.value = prefill; render(); input.select(); }
+    else if(mode!=='L' && input.value){ input.value=''; render(); }
+    else if(scope){ setScope(null); }
+    else hidePanel();
+  }
+  else if(e.key.toLowerCase()==='k' && e.metaKey){ e.preventDefault(); openActions(); }
+  else if(e.key.toLowerCase()==='l' && e.metaKey && mode==='L'){ e.preventDefault(); setMode('L'); }
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='F1'){ e.preventDefault(); setMode('space'); return; }
+  if(e.key==='F2'){ e.preventDefault(); setMode('L'); return; }
+  if(e.key==='F3'){ e.preventDefault(); setMode('T'); return; }
+  if(e.code==='Space' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); visible() ? hidePanel() : showPanel(); }
+});
+list.addEventListener('mousemove', e=>{
+  const r = e.target.closest('.row'); if(!r) return;
+  const i = +r.dataset.i; if(i!==sel){ sel=i; draw(); renderFoot(); }
+});
+list.addEventListener('click', e=>{ const r = e.target.closest('.row'); if(r) open(rows[+r.dataset.i].it, e.metaKey); });
+countsEl.addEventListener('click', e=>{ const c = e.target.closest('.cc'); if(c){ setScope(c.dataset.s || null); input.focus(); } });
+actionsEl.addEventListener('click', e=>{ const a = e.target.closest('.a'); if(!a) return; const act = actList[+a.dataset.a]; closeActions(); act.fn(); });
+$('fhint').addEventListener('click', ()=>setMode('L'));
+$('seg').addEventListener('click', e=>{ const b = e.target.closest('button'); if(b) setMode(b.dataset.m); });
+panel.addEventListener('mousedown', e=>{ if(e.target!==input) setTimeout(()=>input.focus()); });
+document.addEventListener('mousedown', e=>{
+  if(e.target.closest('#panel') || e.target.closest('#note') || e.target.closest('#modes')) return;
+  visible() ? hidePanel() : showPanel();
+});
+$('noteX').addEventListener('click', ()=>$('note').style.display='none');
+
+$('dock').innerHTML = ['finder','chrome','claude','xcode','terminal','slack','figma','notes','messages','settings'].map(k=>iconHTML(k)).join('');
+render();
+input.focus();
+</script>
+</body>
+</html>

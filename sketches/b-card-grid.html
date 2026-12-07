@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightspeed · Direction B · Card grid</title>
+<style>
+:root{
+  --font:-apple-system,'SF Pro Text',system-ui,sans-serif;
+  --accent:#007aff;
+  --accent-soft:rgba(0,122,255,.14);
+  --text:#1d1d1f;
+  --text-2:rgba(29,29,31,.62);
+  --text-3:rgba(29,29,31,.42);
+  --panel:rgba(246,246,248,.72);
+  --panel-edge:rgba(255,255,255,.7);
+  --hair:rgba(0,0,0,.08);
+  --card:rgba(255,255,255,.62);
+  --card-hover:rgba(255,255,255,.85);
+  --thumb:#eef0f3;
+  --thumb-2:#dfe3e8;
+  --thumb-3:#c9ced6;
+  --field:rgba(0,0,0,.045);
+  --shadow:0 30px 80px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.18);
+  --kbd:rgba(0,0,0,.06);
+  --ok:#28a745;--wait:#f5a000;--idle:#a1a1a6;
+  --wall-a:#9fb7d6;--wall-b:#d8b4c8;--wall-c:#f1d6a8;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --accent:#0a84ff;
+    --accent-soft:rgba(10,132,255,.22);
+    --text:#f5f5f7;
+    --text-2:rgba(245,245,247,.62);
+    --text-3:rgba(245,245,247,.4);
+    --panel:rgba(36,36,40,.66);
+    --panel-edge:rgba(255,255,255,.12);
+    --hair:rgba(255,255,255,.08);
+    --card:rgba(255,255,255,.06);
+    --card-hover:rgba(255,255,255,.1);
+    --thumb:#2a2b30;
+    --thumb-2:#3a3b42;
+    --thumb-3:#4b4d55;
+    --field:rgba(255,255,255,.06);
+    --shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+    --kbd:rgba(255,255,255,.09);
+    --ok:#30d158;--wait:#ffb340;--idle:#7c7c82;
+    --wall-a:#1d2a44;--wall-b:#3b2440;--wall-c:#4a3a22;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--font);color:var(--text);overflow:hidden;-webkit-font-smoothing:antialiased;font-size:13px}
+
+/* ---------- fake desktop ---------- */
+.desktop{position:fixed;inset:0;background:
+  radial-gradient(1200px 700px at 15% 20%,var(--wall-a),transparent 60%),
+  radial-gradient(900px 700px at 85% 30%,var(--wall-b),transparent 60%),
+  radial-gradient(1000px 600px at 50% 100%,var(--wall-c),transparent 60%),
+  var(--wall-a);filter:saturate(1.1)}
+.menubar{position:fixed;top:0;left:0;right:0;height:26px;display:flex;align-items:center;gap:18px;padding:0 14px;font-size:13px;font-weight:500;color:var(--text);background:rgba(255,255,255,.18);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);z-index:1}
+.menubar .sp{flex:1}
+.menubar span.dim{font-weight:400;opacity:.8}
+.fakewin{position:fixed;border-radius:12px;background:var(--card-hover);box-shadow:0 20px 50px rgba(0,0,0,.2);filter:blur(7px);opacity:.75}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.08)}
+
+/* ---------- panel ---------- */
+.panel{position:fixed;left:50%;top:9vh;transform:translateX(-50%);width:min(1100px,calc(100vw - 48px));
+  max-height:min(760px,calc(100vh - 12vh));display:flex;flex-direction:column;
+  background:var(--panel);backdrop-filter:blur(40px) saturate(1.8);-webkit-backdrop-filter:blur(40px) saturate(1.8);
+  border-radius:26px;box-shadow:var(--shadow);border:.5px solid var(--panel-edge);overflow:hidden;z-index:5}
+.search{display:flex;align-items:center;gap:12px;padding:18px 22px 14px}
+.search svg{flex:none;color:var(--text-3)}
+.search input{flex:1;font:400 24px/1.2 var(--font);border:0;outline:0;background:transparent;color:var(--text);letter-spacing:-.01em}
+.search input::placeholder{color:var(--text-3)}
+.count{font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.body{flex:1;overflow-y:auto;padding:4px 18px 16px;scroll-padding:16px}
+.body::-webkit-scrollbar{width:0}
+
+/* web actions row */
+.web{display:none;gap:10px;margin:2px 0 14px}
+.web.show{display:flex}
+.wa{flex:1;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--card);border:.5px solid var(--hair);cursor:default;min-width:0}
+.wa .g{width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px}
+.wa .t{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wa .s{font-size:12px;color:var(--text-2)}
+.wa .k{margin-left:auto}
+.wa.sel{background:var(--accent);color:#fff;border-color:transparent}
+.wa.sel .s{color:rgba(255,255,255,.8)}
+.wa.sel .kbd{background:rgba(255,255,255,.22);color:#fff}
+
+/* grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.grid.fade{animation:fade .09s ease-out}
+@keyframes fade{from{opacity:.55}to{opacity:1}}
+.empty{display:none;padding:40px 0 30px;text-align:center;color:var(--text-3);font-size:13px}
+.empty.show{display:block}
+
+.card{position:relative;border-radius:16px;background:var(--card);border:.5px solid var(--hair);padding:8px 8px 10px;cursor:default;min-width:0}
+.card:hover{background:var(--card-hover)}
+.card.sel{background:var(--card-hover);box-shadow:0 0 0 2.5px var(--accent),0 6px 18px rgba(0,0,0,.12);border-color:transparent}
+.thumb{position:relative;height:132px;border-radius:10px;overflow:hidden;background:var(--thumb);border:.5px solid var(--hair)}
+.meta{display:flex;align-items:flex-start;gap:8px;margin-top:9px;padding:0 2px}
+.badge{width:20px;height:20px;border-radius:6px;flex:none;display:grid;place-items:center;color:#fff;font-size:10.5px;font-weight:700;margin-top:1px}
+.badge svg{width:13px;height:13px}
+.mt{min-width:0;flex:1}
+.title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.005em}
+.title mark{background:none;color:var(--accent);font-weight:700}
+.sub{font-size:11.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.ago{font-size:11px;color:var(--text-3);white-space:nowrap;margin-top:2px;font-variant-numeric:tabular-nums}
+.hint{position:absolute;top:116px;right:14px;font-size:10.5px;font-weight:600;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);letter-spacing:.02em}
+.kind{position:absolute;top:14px;left:14px;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.45);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+/* Claude session card */
+.sess{display:flex;flex-direction:column;height:100%;padding:10px 11px;background:var(--thumb);gap:7px}
+.sess .top{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-2);font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.dot.running{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.dot.waiting{background:var(--wait);box-shadow:0 0 0 3px color-mix(in srgb,var(--wait) 25%,transparent)}
+.dot.idle{background:var(--idle)}
+.sess .proj{margin-left:auto;font-family:ui-monospace,'SF Mono',monospace;font-size:10.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
+.bub{font-size:11.5px;line-height:1.35;padding:7px 9px;border-radius:10px;max-width:92%;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bub.u{align-self:flex-end;background:var(--accent);color:#fff;-webkit-line-clamp:1;max-width:80%}
+.bub.a{background:var(--card-hover);border:.5px solid var(--hair)}
+.state{font-size:11px;font-weight:600}
+.state.waiting{color:var(--wait)}
+.state.running{color:var(--ok)}
+.state.idle{color:var(--text-3)}
+
+/* thumbnail primitives */
+.tb{position:absolute;left:0;right:0;top:0;height:18px;background:var(--thumb-2);display:flex;align-items:center;gap:4px;padding:0 7px}
+.tb i{width:6px;height:6px;border-radius:50%;background:var(--thumb-3);display:block}
+.tb .url{margin-left:8px;height:9px;flex:1;max-width:70%;border-radius:5px;background:var(--thumb);font-size:7px;line-height:9px;color:var(--text-3);padding-left:5px;overflow:hidden;white-space:nowrap}
+.pg{position:absolute;left:0;right:0;top:18px;bottom:0;padding:9px 10px}
+.ln{height:5px;border-radius:3px;background:var(--thumb-3);margin-bottom:6px}
+.blk{border-radius:5px;background:var(--thumb-2)}
+.row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.sq{width:9px;height:9px;border-radius:3px;flex:none}
+.code{position:absolute;inset:0;background:#1e1f24;padding:24px 10px 8px 30px;font-size:0}
+.code .gut{position:absolute;left:0;top:18px;bottom:0;width:22px;background:#191a1e}
+.code .ln{height:4px;margin-bottom:6px;display:inline-block;margin-right:5px}
+.term{position:absolute;inset:0;background:#141416;padding:24px 10px 8px;font:9px/1.5 ui-monospace,'SF Mono',monospace;color:#9fe39f;white-space:pre;overflow:hidden}
+.term .p{color:#7aa7ff}
+.term .d{color:#8a8a90}
+.appicon{position:absolute;inset:0;display:grid;place-items:center}
+.appicon .big{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;color:#fff;font-size:28px;font-weight:700;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.appicon .lbl{position:absolute;bottom:10px;font-size:11px;color:var(--text-3)}
+
+/* footer */
+.foot{display:flex;align-items:center;gap:16px;padding:9px 18px;border-top:.5px solid var(--hair);font-size:11.5px;color:var(--text-2);white-space:nowrap;overflow:hidden}
+.foot .sp{flex:1}
+.kbd{display:inline-block;min-width:18px;padding:1px 5px;border-radius:5px;background:var(--kbd);font-size:11px;font-weight:600;text-align:center;color:var(--text);margin-right:4px}
+.legend{display:flex;align-items:center;gap:5px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:7vh;transform:translate(-50%,8px);background:rgba(20,20,22,.86);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s;z-index:20;max-width:80vw;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast b{font-weight:600}
+
+/* design note */
+.note{position:fixed;right:16px;bottom:16px;width:300px;padding:14px 16px;border-radius:14px;background:var(--panel);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:0 8px 30px rgba(0,0,0,.18);border:.5px solid var(--panel-edge);font-size:11.5px;line-height:1.45;color:var(--text-2);z-index:10}
+.note h4{font-size:12px;color:var(--text);margin-bottom:6px;font-weight:600}
+.note ol{padding-left:16px}
+.note li{margin-bottom:5px}
+.note .x{position:absolute;top:8px;right:10px;cursor:pointer;color:var(--text-3);font-size:14px}
+@media (max-width:1500px){.note{width:250px}}
+</style>
+</head>
+<body>
+<div class="desktop"></div>
+<div class="menubar"><b>Xcode</b><span class="dim">File</span><span class="dim">Edit</span><span class="dim">View</span><span class="dim">Navigate</span><span class="sp"></span><span class="dim">Sun Dec 6&nbsp;&nbsp;10:42</span></div>
+<div class="fakewin" style="left:6vw;top:12vh;width:44vw;height:60vh"></div>
+<div class="fakewin" style="left:40vw;top:24vh;width:46vw;height:58vh"></div>
+<div class="fakewin" style="left:70vw;top:8vh;width:24vw;height:34vh"></div>
+<div class="scrim"></div>
+
+<div class="panel" role="dialog" aria-label="Lightspeed">
+  <div class="search">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    <input id="q" type="text" placeholder="Switch to a window, tab or Claude session, or type a URL" autocomplete="off" spellcheck="false" autofocus>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="body" id="body">
+    <div class="web" id="web"></div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty"></div>
+  </div>
+  <div class="foot">
+    <span><span class="kbd">←</span><span class="kbd">→</span><span class="kbd">↑</span><span class="kbd">↓</span>move</span>
+    <span><span class="kbd">↩</span>open</span>
+    <span><span class="kbd">⌘1–9</span>jump</span>
+    <span><span class="kbd">⌘↩</span>search Google</span>
+    <span><span class="kbd">esc</span><span id="escLabel">close</span></span>
+    <span class="sp"></span>
+    <span class="legend"><span class="dot running"></span>running</span>
+    <span class="legend"><span class="dot waiting"></span>waiting for you</span>
+    <span class="legend"><span class="dot idle"></span>idle</span>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="note" id="note">
+  <span class="x" onclick="this.parentNode.remove()" title="Hide">×</span>
+  <h4>Direction B: decisions to react to</h4>
+  <ol>
+    <li>Every Chrome tab and every Claude session is its own card, a peer of windows. Nothing is nested under its app.</li>
+    <li>One flat grid in most-recently-used order with no section headers, so ↑↓←→ always move the way you expect. One exception: Claude sessions waiting for you pin to the front.</li>
+    <li>Installed apps you haven't opened stay hidden until you type, so the empty state is only things you're already working in.</li>
+    <li>Web actions take over the top row only for a URL or zero matches. Otherwise ⌘↩ searches Google from anywhere.</li>
+    <li>Arrow keys always drive the grid, never the text cursor.</li>
+  </ol>
+</div>
+
+<script>
+/* ---------------- data ---------------- */
+const APPS = {
+  chrome:  {name:'Google Chrome', color:'#1a73e8', glyph:'chrome'},
+  claude:  {name:'Claude',        color:'#d97757', glyph:'claude'},
+  xcode:   {name:'Xcode',         color:'#1c7cf0', glyph:'X'},
+  slack:   {name:'Slack',         color:'#4a154b', glyph:'S'},
+  figma:   {name:'Figma',         color:'#1e1e1e', glyph:'F'},
+  terminal:{name:'Terminal',      color:'#2b2b2b', glyph:'>_'},
+  notes:   {name:'Notes',         color:'#e8b10a', glyph:'N'},
+  finder:  {name:'Finder',        color:'#3a8ef6', glyph:'F'},
+  preview: {name:'Preview',       color:'#5b8def', glyph:'P'},
+  music:   {name:'Music',         color:'#fa2d48', glyph:'♪'},
+  messages:{name:'Messages',      color:'#34c759', glyph:'M'},
+  settings:{name:'System Settings',color:'#8e8e93',glyph:'⚙'},
+  calc:    {name:'Calculator',    color:'#ff9500', glyph:'='},
+  safari:  {name:'Safari',        color:'#0a84ff', glyph:'S'},
+  photos:  {name:'Photos',        color:'#ff6482', glyph:'P'},
+  pages:   {name:'Pages',         color:'#f07a1a', glyph:'P'},
+  keynote: {name:'Keynote',       color:'#1d6cf2', glyph:'K'},
+  activity:{name:'Activity Monitor',color:'#3a3a3c',glyph:'A'},
+  linear:  {name:'Linear',        color:'#5e6ad2', glyph:'L'},
+};
+
+// mru = minutes since last used
+const ITEMS = [
+  // Claude sessions
+  {type:'claude', app:'claude', title:'Lightspeed launcher design', mode:'Chat', project:'lightspeed', status:'running', mru:1,
+   ask:'Sketch direction B as a card grid', snippet:'Drafting the card switcher: every tab and session gets its own card, ordered by recency…'},
+  {type:'claude', app:'claude', title:'Fix flaky auth test', mode:'Claude Code', project:'~/code/lightspeed-server', status:'waiting', mru:4,
+   ask:'auth_refresh_test fails 1 in 20 runs', snippet:'Found it: the token clock isn’t frozen. Can I run the full integration suite? It takes about 6 minutes.'},
+  {type:'claude', app:'claude', title:'Migrate settings to SwiftData', mode:'Claude Code', project:'~/code/lightspeed', status:'running', mru:12,
+   ask:'Move UserDefaults prefs into SwiftData', snippet:'Updated 7 files. Running swift test now…'},
+  {type:'claude', app:'claude', title:'Window thumbnails with ScreenCaptureKit', mode:'Claude Code', project:'~/code/lightspeed', status:'idle', mru:50,
+   ask:'Capture thumbnails without the purple dot', snippet:'SCScreenshotManager can grab a single window at 1/4 scale in ~6 ms. Committed on branch thumbs.'},
+  {type:'claude', app:'claude', title:'Fuzzy ranking: frecency vs recency', mode:'Chat', project:'lightspeed', status:'idle', mru:125,
+   ask:'Should typing re-rank by frequency?', snippet:'Keep pure recency for the empty state and blend frequency in only once there’s a query.'},
+  {type:'claude', app:'claude', title:'Holiday card copy', mode:'Chat', project:'Personal', status:'idle', mru:1300,
+   ask:'Something short for the family card', snippet:'“From our slightly chaotic house to yours.” Want a version that mentions the dog?'},
+
+  // Chrome tabs
+  {type:'tab', app:'chrome', title:'Fix race in session refresh by mkato · Pull Request #482', url:'github.com/lightspeed-app/lightspeed/pull/482', site:'github', mru:2},
+  {type:'tab', app:'chrome', title:'LS-212 Card grid keyboard navigation', url:'linear.app/lightspeed/issue/LS-212', site:'linear', mru:6},
+  {type:'tab', app:'chrome', title:'Inbox (3) – Gmail', url:'mail.google.com/mail/u/0/#inbox', site:'gmail', mru:9},
+  {type:'tab', app:'chrome', title:'Lightspeed – Q1 roadmap', url:'docs.google.com/document/d/1xQ…', site:'docs', mru:14},
+  {type:'tab', app:'chrome', title:'NSPanel | Apple Developer Documentation', url:'developer.apple.com/documentation/appkit/nspanel', site:'generic', mru:22},
+  {type:'tab', app:'chrome', title:'Show HN: A launcher that knows your tabs', url:'news.ycombinator.com/item?id=46120931', site:'hn', mru:38},
+  {type:'tab', app:'chrome', title:'Hacker News', url:'news.ycombinator.com', site:'hn', mru:41},
+  {type:'tab', app:'chrome', title:'Issues · lightspeed-app/lightspeed', url:'github.com/lightspeed-app/lightspeed/issues', site:'github', mru:55},
+  {type:'tab', app:'chrome', title:'lightspeed-site – Deployments – Vercel', url:'vercel.com/lightspeed/lightspeed-site', site:'generic', mru:70},
+  {type:'tab', app:'chrome', title:'CGWindowListCopyWindowInfo returns empty titles – Stack Overflow', url:'stackoverflow.com/questions/78812044', site:'generic', mru:130},
+  {type:'tab', app:'chrome', title:'Google Calendar – Week of December 7', url:'calendar.google.com/calendar/r/week', site:'calendar', mru:190},
+
+  // Windows
+  {type:'window', app:'xcode', title:'PanelController.swift', sub:'Lightspeed — Xcode', thumb:'code', mru:3},
+  {type:'window', app:'slack', title:'#lightspeed-dev', sub:'Slack — Lightspeed HQ', thumb:'slack', mru:5},
+  {type:'window', app:'figma', title:'Launcher v3', sub:'Figma — Lightspeed', thumb:'figma', mru:8},
+  {type:'window', app:'terminal', title:'~/code/lightspeed — zsh', sub:'Terminal', thumb:'term1', mru:11},
+  {type:'window', app:'terminal', title:'ssh build-mini', sub:'Terminal', thumb:'term2', mru:35},
+  {type:'window', app:'notes', title:'Launcher ideas', sub:'Notes', thumb:'notes', mru:90},
+  {type:'window', app:'finder', title:'Downloads', sub:'Finder', thumb:'finder', mru:120},
+  {type:'window', app:'preview', title:'ScreenCaptureKit-guide.pdf', sub:'Preview', thumb:'pdf', mru:180},
+
+  // running apps with no windows
+  {type:'app', app:'music', title:'Music', sub:'Running · no windows', mru:60},
+  {type:'app', app:'messages', title:'Messages', sub:'Running · no windows', mru:240},
+
+  // installed, not running (only shown when typing)
+  {type:'installed', app:'settings', title:'System Settings', sub:'Application', mru:99999},
+  {type:'installed', app:'calc', title:'Calculator', sub:'Application', mru:99999},
+  {type:'installed', app:'safari', title:'Safari', sub:'Application', mru:99999},
+  {type:'installed', app:'photos', title:'Photos', sub:'Application', mru:99999},
+  {type:'installed', app:'pages', title:'Pages', sub:'Application', mru:99999},
+  {type:'installed', app:'keynote', title:'Keynote', sub:'Application', mru:99999},
+  {type:'installed', app:'activity', title:'Activity Monitor', sub:'Application', mru:99999},
+];
+ITEMS.forEach((it,i)=>it.id=i);
+
+/* ---------------- helpers ---------------- */
+const $ = s=>document.querySelector(s);
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ago(m){
+  if(m>=99999) return '';
+  if(m<1) return 'now';
+  if(m<60) return m+'m ago';
+  if(m<1440) return Math.round(m/60)+'h ago';
+  return 'yesterday';
+}
+function badge(appKey){
+  const a=APPS[appKey];
+  let inner;
+  if(a.glyph==='chrome') inner='<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#fff"/><circle cx="8" cy="8" r="3.2" fill="#1a73e8"/></svg>';
+  else if(a.glyph==='claude') inner='<svg viewBox="0 0 16 16" fill="#fff"><path d="M8 1.5l1.3 4.2 4.2-1.3-3 3.6 3 3.6-4.2-1.3L8 14.5l-1.3-4.2-4.2 1.3 3-3.6-3-3.6 4.2 1.3z"/></svg>';
+  else inner=esc(a.glyph);
+  return `<span class="badge" style="background:${a.color}">${inner}</span>`;
+}
+
+/* ---------------- fake thumbnails ---------------- */
+function lines(n,widths){let h='';for(let i=0;i<n;i++)h+=`<div class="ln" style="width:${widths[i%widths.length]}%"></div>`;return h}
+function browser(url,inner){return `<div class="tb"><i></i><i></i><i></i><span class="url">${esc(url)}</span></div><div class="pg">${inner}</div>`}
+function tabThumb(it){
+  switch(it.site){
+    case 'github': return browser(it.url,`<div class="blk" style="height:10px;width:60%;margin-bottom:8px;background:var(--thumb-3)"></div>
+      <div class="row"><span class="sq" style="background:#2da44e;width:34px;border-radius:8px;height:9px"></span><div class="ln" style="width:40%;margin:0"></div></div>
+      <div class="blk" style="padding:6px">
+        <div class="ln" style="width:70%;background:rgba(45,164,78,.45)"></div>
+        <div class="ln" style="width:55%;background:rgba(207,34,46,.4)"></div>
+        <div class="ln" style="width:80%"></div>
+        <div class="ln" style="width:62%;background:rgba(45,164,78,.45);margin-bottom:0"></div>
+      </div>`);
+    case 'linear': return browser(it.url,`<div style="display:flex;gap:8px;height:100%">
+      <div class="blk" style="width:22%"></div>
+      <div style="flex:1">${[0,1,2,3,4].map(i=>`<div class="row"><span class="sq" style="border-radius:50%;border:1.5px solid ${['#5e6ad2','#f2994a','#bbb','#5e6ad2','#26b5ce'][i]};width:8px;height:8px"></span><div class="ln" style="width:${[70,55,80,48,64][i]}%;margin:0"></div></div>`).join('')}</div></div>`);
+    case 'hn': return `<div class="tb"><i></i><i></i><i></i><span class="url">${esc(it.url)}</span></div><div class="pg" style="padding:0"><div style="height:11px;background:#ff6600"></div><div style="padding:7px 10px">${[0,1,2,3,4,5].map(i=>`<div class="row" style="margin-bottom:5px"><span style="font-size:7px;color:var(--text-3);width:8px">${i+1}.</span><div class="ln" style="width:${[78,60,72,50,66,58][i]}%;margin:0;height:4px"></div></div>`).join('')}</div></div>`;
+    case 'docs': return browser(it.url,`<div style="background:var(--card-hover);margin:0 14%;height:100%;padding:8px 10px;border-radius:3px">
+      <div class="ln" style="width:55%;height:7px;background:#4285f4;opacity:.6"></div>${lines(6,[92,86,95,70,88,60])}</div>`);
+    case 'gmail': return browser(it.url,`<div style="display:flex;gap:8px;height:100%"><div style="width:20%"><div class="blk" style="height:12px;width:90%;background:#f2c3c0;margin-bottom:6px"></div>${lines(3,[80,70,75])}</div>
+      <div style="flex:1">${[0,1,2,3,4].map(i=>`<div class="row" style="${i<3?'font-weight:700':''}"><span class="sq" style="background:${i<3?'var(--text-3)':'var(--thumb-2)'};border-radius:50%"></span><div class="ln" style="width:${[30,28,34,26,30][i]}%;margin:0;${i<3?'background:var(--text-3)':''}"></div><div class="ln" style="flex:1;margin:0"></div></div>`).join('')}</div></div>`);
+    case 'calendar': return browser(it.url,`<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;height:100%">${Array.from({length:21}).map((_,i)=>`<div style="border-radius:3px;background:${[2,9,11,16].includes(i)?'rgba(66,133,244,.45)':[5,13].includes(i)?'rgba(52,168,83,.4)':'var(--thumb-2)'}"></div>`).join('')}</div>`);
+    default: return browser(it.url,`<div class="blk" style="height:34px;margin-bottom:8px"></div>${lines(4,[90,76,84,58])}`);
+  }
+}
+const CODECOLORS=['#c678dd','#61afef','#98c379','#e5c07b','#abb2bf','#56b6c2','#e06c75'];
+function codeThumb(){
+  let h='<div class="code"><div class="tb" style="background:#26272d"><i></i><i></i><i></i></div><div class="gut"></div>';
+  const rows=[[1,14,4,30],[4,22,0,18],[0,0],[1,10,5,26,3,8],[4,34,2,12],[4,16,6,20],[4,8],[0,0],[1,12,5,30],[4,26,2,10]];
+  rows.forEach(r=>{h+='<div style="height:10px;white-space:nowrap">';for(let i=0;i<r.length;i+=2){if(r[i+1])h+=`<span class="ln" style="width:${r[i+1]}%;background:${CODECOLORS[r[i]]};opacity:.85"></span>`}h+='</div>'});
+  return h+'</div>';
+}
+function windowThumb(it){
+  switch(it.thumb){
+    case 'code': return codeThumb();
+    case 'term1': return `<div class="term"><div class="tb" style="background:#232326"><i></i><i></i><i></i></div><span class="p">~/code/lightspeed</span> git status
+On branch card-grid
+<span class="d">modified:   Sources/Panel/CardGrid.swift</span>
+<span class="p">~/code/lightspeed</span> swift build
+Build complete! (4.21s)
+<span class="p">~/code/lightspeed</span> █</div>`;
+    case 'term2': return `<div class="term"><div class="tb" style="background:#232326"><i></i><i></i><i></i></div>build@build-mini ~ % uptime
+<span class="d">10:07  up 12 days, load 1.82</span>
+build@build-mini ~ % tail -f ci.log
+<span class="d">[ci] job 3311 passed (2m14s)</span>
+<span class="d">[ci] job 3312 queued</span></div>`;
+    case 'slack': return `<div class="tb" style="background:#3f0e40"><i></i><i></i><i></i></div><div class="pg" style="display:flex;gap:0;padding:0"><div style="width:26%;background:#3f0e40;padding:8px 7px">${[60,75,50,68,55].map((w,i)=>`<div class="ln" style="width:${w}%;background:rgba(255,255,255,${i===1?.75:.3})"></div>`).join('')}</div><div style="flex:1;padding:8px 9px">${[0,1,2].map(i=>`<div class="row" style="align-items:flex-start;margin-bottom:8px"><span class="sq" style="width:13px;height:13px;background:${['#e01e5a','#2eb67d','#36c5f0'][i]}"></span><div style="flex:1"><div class="ln" style="width:30%;margin-bottom:4px;background:var(--text-3)"></div><div class="ln" style="width:${[85,70,92][i]}%;margin:0"></div></div></div>`).join('')}</div></div>`;
+    case 'figma': return `<div class="tb" style="background:#2c2c2c"><i></i><i></i><i></i></div><div class="pg" style="padding:0;display:flex;background:#e5e5e5"><div style="width:16%;background:#fff;border-right:.5px solid #ddd"></div><div style="flex:1;position:relative"><div style="position:absolute;left:18%;top:16%;width:64%;height:60%;border-radius:8px;background:rgba(255,255,255,.9);box-shadow:0 4px 10px rgba(0,0,0,.12);border:1.5px solid #0d99ff"><div style="height:9px;margin:6px;border-radius:3px;background:#ddd"></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px"><div style="height:18px;border-radius:3px;background:#cfe3ff"></div><div style="height:18px;border-radius:3px;background:#ffd9c7"></div><div style="height:18px;border-radius:3px;background:#d7f2dc"></div></div></div></div><div style="width:18%;background:#fff;border-left:.5px solid #ddd"></div></div>`;
+    case 'notes': return `<div class="tb" style="background:#f4e7b8"><i></i><i></i><i></i></div><div class="pg" style="background:#fffbe9;display:flex;gap:8px"><div style="width:30%">${[0,1,2].map(i=>`<div style="background:${i===0?'#f6d96b':'transparent'};border-radius:4px;padding:4px"><div class="ln" style="width:80%;margin-bottom:3px;background:#c9b87a"></div><div class="ln" style="width:55%;margin:0;background:#e5d9a8"></div></div>`).join('')}</div><div style="flex:1"><div class="ln" style="width:60%;height:7px;background:#b49a4a"></div>${lines(5,[92,80,70,88,50]).replace(/class="ln"/g,'class="ln" style="background:#e0d4a2"')}</div></div>`;
+    case 'finder': return `<div class="tb"><i></i><i></i><i></i></div><div class="pg" style="display:flex;gap:8px"><div style="width:22%">${lines(5,[70,80,60,75,65])}</div><div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:7px">${['#4a9ff5','#f0a040','#e05050','#4a9ff5','#8f8f95','#56b870','#4a9ff5','#c070e0'].map(c=>`<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:22px;height:18px;border-radius:3px;background:${c};opacity:.8"></div><div class="ln" style="width:80%;margin:0;height:3px"></div></div>`).join('')}</div></div>`;
+    case 'pdf': return `<div class="tb"><i></i><i></i><i></i></div><div class="pg" style="background:var(--thumb-2);display:flex;justify-content:center"><div style="width:58%;background:#fff;padding:8px;border-radius:2px;box-shadow:0 2px 6px rgba(0,0,0,.15)"><div class="ln" style="width:70%;height:6px;background:#333;opacity:.6"></div>${lines(7,[95,90,92,70,94,88,60]).replace(/class="ln"/g,'class="ln" style="background:#ccc;height:3px;margin-bottom:5px"')}</div></div>`;
+  }
+  return '';
+}
+function sessionThumb(it){
+  const label={running:'Running',waiting:'Waiting for you',idle:'Idle'}[it.status];
+  return `<div class="sess">
+    <div class="top"><span class="dot ${it.status}"></span><span class="state ${it.status}">${label}</span><span class="proj">${esc(it.project)}</span></div>
+    <div class="bub u">${esc(it.ask)}</div>
+    <div class="bub a">${esc(it.snippet)}</div>
+  </div>`;
+}
+function appThumb(it){
+  const a=APPS[it.app];
+  return `<div class="appicon"><div class="big" style="background:${a.color}">${esc(a.glyph)}</div><span class="lbl">${it.type==='installed'?'Not running':'No open windows'}</span></div>`;
+}
+
+/* ---------------- fuzzy ---------------- */
+function fuzzy(q, s){
+  // subsequence match; returns {score, idx} or null
+  const S=s.toLowerCase(); let qi=0, score=0, last=-2, idx=[];
+  for(let i=0;i<S.length && qi<q.length;i++){
+    if(S[i]===q[qi]){
+      let b=1;
+      if(i===last+1) b+=6;
+      if(i===0 || /[\s\-_/.·#:—–]/.test(S[i-1])) b+=8;
+      if(last>=0 && i-last>1) b-=Math.min(3,(i-last-1)*.3);
+      score+=b; idx.push(i); last=i; qi++;
+    }
+  }
+  if(qi<q.length) return null;
+  score-=Math.max(0,(idx[idx.length-1]-idx[0]+1)-q.length)*.7; // scattered matches rank lower
+  if(S.startsWith(q)) score+=12;
+  else if(S.includes(q)) score+=6;
+  return {score, idx};
+}
+function haystack(it){
+  const a=APPS[it.app].name;
+  return [it.title, a, it.sub||'', it.url||'', it.project||'', it.mode||''].join(' ');
+}
+function matchItem(qRaw, it){
+  const q=qRaw.toLowerCase().replace(/\s+/g,' ').trim();
+  const qNoSpace=q.replace(/ /g,'');
+  const t=fuzzy(qNoSpace, it.title);
+  if(t) return {score:t.score+10, idx:t.idx};
+  // every word must match somewhere in the wider haystack
+  const hay=haystack(it); let total=0;
+  for(const w of q.split(' ')){ const m=fuzzy(w,hay); if(!m) return null; total+=m.score; }
+  return {score:total*.6, idx:[]};
+}
+function hl(title, idx){
+  if(!idx.length) return esc(title);
+  const set=new Set(idx); let out='';
+  for(let i=0;i<title.length;i++){ out+= set.has(i)?`<mark>${esc(title[i])}</mark>`:esc(title[i]); }
+  return out;
+}
+
+/* ---------------- URL detection ---------------- */
+function looksLikeUrl(s){
+  s=s.trim();
+  if(!s || /\s/.test(s)) return false;
+  if(/^https?:\/\//i.test(s)) return true;
+  if(/^localhost(:\d+)?(\/.*)?$/i.test(s)) return true;
+  return /^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(s);
+}
+
+/* ---------------- state + render ---------------- */
+const input=$('#q'), grid=$('#grid'), web=$('#web'), body=$('#body'), empty=$('#empty');
+let results=[], webActions=[], sel={zone:'grid', i:0};
+
+function compute(){
+  const q=input.value;
+  const qt=q.trim();
+  if(!qt){
+    results=ITEMS.filter(it=>it.type!=='installed').map(it=>({it,idx:[]}));
+    // MRU, but Claude sessions waiting on you pin to the front
+    results.sort((a,b)=>{
+      const wa=a.it.status==='waiting', wb=b.it.status==='waiting';
+      if(wa!==wb) return wa?-1:1;
+      return a.it.mru-b.it.mru;
+    });
+  }else{
+    results=[];
+    for(const it of ITEMS){
+      const m=matchItem(qt,it);
+      if(m){
+        // small recency nudge; installed apps rank lower
+        const rec = it.mru>=99999 ? -6 : Math.max(0,8-Math.log2(it.mru+1));
+        results.push({it, idx:m.idx, score:m.score+rec});
+      }
+    }
+    results.sort((a,b)=>b.score-a.score || a.it.mru-b.it.mru);
+  }
+  webActions=[];
+  if(qt){
+    const isUrl=looksLikeUrl(qt);
+    if(isUrl){
+      const url=/^https?:\/\//i.test(qt)?qt:'https://'+qt;
+      webActions.push({kind:'open', title:`Open ${qt}`, sub:url+' · in Google Chrome', url});
+    }
+    if(isUrl || results.length===0){
+      webActions.push({kind:'google', title:`Search Google for “${qt}”`, sub:'google.com'});
+    }
+  }
+}
+
+function render(){
+  compute();
+  // web row
+  web.classList.toggle('show', webActions.length>0);
+  web.innerHTML=webActions.map((w,i)=>`<div class="wa" data-w="${i}">
+    <span class="g" style="background:${w.kind==='open'?'var(--accent)':'#4285f4'}">${w.kind==='open'
+      ?'<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg>'
+      :'G'}</span>
+    <div style="min-width:0"><div class="t">${esc(w.title)}</div><div class="s">${esc(w.sub)}</div></div>
+    <span class="k">${i===0?'<span class="kbd">↩</span>':''}${w.kind==='google'?'<span class="kbd">⌘↩</span>':''}</span>
+  </div>`).join('');
+
+  // grid
+  grid.innerHTML=results.map((r,i)=>{
+    const it=r.it, a=APPS[it.app];
+    let thumb, sub, kindLabel='';
+    if(it.type==='claude'){ thumb=sessionThumb(it); sub=`${it.mode} · ${it.project}`; }
+    else if(it.type==='tab'){ thumb=tabThumb(it); sub=it.url; kindLabel='Tab'; }
+    else if(it.type==='window'){ thumb=windowThumb(it); sub=it.sub; }
+    else { thumb=appThumb(it); sub=it.sub; kindLabel=it.type==='installed'?'App':''; }
+    return `<div class="card" data-i="${i}">
+      <div class="thumb">${thumb}</div>
+      ${i<9?`<span class="hint">⌘${i+1}</span>`:''}
+      ${kindLabel&&it.type!=='claude'?`<span class="kind">${kindLabel}</span>`:''}
+      <div class="meta">${badge(it.app)}<div class="mt">
+        <div class="title" title="${esc(it.title)}">${hl(it.title,r.idx)}</div>
+        <div class="sub">${esc(sub)}</div>
+      </div><span class="ago">${ago(it.mru)}</span></div>
+    </div>`;
+  }).join('');
+  grid.classList.remove('fade'); void grid.offsetWidth; grid.classList.add('fade');
+
+  empty.classList.toggle('show', results.length===0);
+  empty.textContent = results.length===0 ? 'No windows, tabs, sessions or apps match.' : '';
+
+  const n=results.length;
+  $('#count').textContent = input.value.trim() ? `${n} match${n===1?'':'es'}` : `${n} open`;
+  $('#escLabel').textContent = input.value ? 'clear' : 'close';
+
+  // default selection
+  if(webActions.length && (webActions[0].kind==='open' || n===0)) sel={zone:'web', i:0};
+  else sel={zone:'grid', i:0};
+  paintSel();
+}
+
+function paintSel(){
+  document.querySelectorAll('.card.sel,.wa.sel').forEach(e=>e.classList.remove('sel'));
+  let el=null;
+  if(sel.zone==='grid' && results.length){ el=grid.children[sel.i]; }
+  if(sel.zone==='web' && webActions.length){ el=web.children[sel.i]; }
+  if(el){ el.classList.add('sel'); el.scrollIntoView({block:'nearest'}); }
+  if(sel.zone==='grid' && sel.i===0) body.scrollTop=0;
+}
+
+function cols(){
+  const cards=grid.children; if(!cards.length) return 1;
+  const top=cards[0].offsetTop; let c=0;
+  for(const el of cards){ if(el.offsetTop!==top) break; c++; }
+  return Math.max(1,c);
+}
+
+function move(dir){
+  const n=results.length, c=cols();
+  if(sel.zone==='web'){
+    if(dir==='left') sel.i=Math.max(0,sel.i-1);
+    else if(dir==='right') sel.i=Math.min(webActions.length-1,sel.i+1);
+    else if(dir==='down' && n) sel={zone:'grid', i:0};
+  }else{
+    if(!n){ return; }
+    let i=sel.i;
+    if(dir==='left') i=Math.max(0,i-1);
+    if(dir==='right') i=Math.min(n-1,i+1);
+    if(dir==='down'){ if(i+c<n) i+=c; else if(Math.floor(i/c)<Math.floor((n-1)/c)) i=n-1; }
+    if(dir==='up'){
+      if(i-c>=0) i-=c;
+      else if(webActions.length){ sel={zone:'web', i:0}; paintSel(); return; }
+    }
+    sel.i=i;
+  }
+  paintSel();
+}
+
+/* ---------------- actions ---------------- */
+let toastTimer;
+function toast(html){
+  const t=$('#toast'); t.innerHTML=html; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1900);
+}
+function describe(it){
+  const a=APPS[it.app].name;
+  switch(it.type){
+    case 'tab': return `Would bring <b>Google Chrome</b> forward and select the tab <b>${esc(it.title)}</b>`;
+    case 'claude': return `Would open <b>Claude</b> to the ${it.mode==='Chat'?'chat':'Claude Code session'} <b>${esc(it.title)}</b>${it.status==='waiting'?' (it’s waiting for your answer)':''}`;
+    case 'window': return `Would raise the <b>${esc(a)}</b> window <b>${esc(it.title)}</b>`;
+    case 'app': return `Would activate <b>${esc(a)}</b> and open a new window`;
+    case 'installed': return `Would launch <b>${esc(a)}</b>`;
+  }
+}
+function openSelected(){
+  if(sel.zone==='web' && webActions.length){ runWeb(webActions[sel.i]); return; }
+  const r=results[sel.i]; if(!r) return;
+  flashCard(sel.i); toast(describe(r.it));
+}
+function runWeb(w){
+  if(w.kind==='open') toast(`Would open <b>${esc(w.url)}</b> in a new Chrome tab`);
+  else googleSearch();
+}
+function googleSearch(){
+  const q=input.value.trim();
+  if(!q){ toast('Type something first, then ⌘↩ searches Google'); return; }
+  toast(`Would open Chrome to <b>google.com/search?q=${esc(encodeURIComponent(q))}</b>`);
+}
+function flashCard(i){
+  const el=grid.children[i]; if(!el) return;
+  el.animate([{transform:'scale(1)'},{transform:'scale(.97)'},{transform:'scale(1)'}],{duration:140,easing:'ease-out'});
+}
+
+/* ---------------- keys ---------------- */
+document.addEventListener('keydown',e=>{
+  const mod=e.metaKey||e.ctrlKey;
+  if(mod && /^[1-9]$/.test(e.key)){
+    e.preventDefault();
+    const i=+e.key-1;
+    if(results[i]){ sel={zone:'grid',i}; paintSel(); openSelected(); }
+    return;
+  }
+  switch(e.key){
+    case 'ArrowLeft': e.preventDefault(); move('left'); break;
+    case 'ArrowRight': e.preventDefault(); move('right'); break;
+    case 'ArrowUp': e.preventDefault(); move('up'); break;
+    case 'ArrowDown': e.preventDefault(); move('down'); break;
+    case 'Tab': e.preventDefault(); move(e.shiftKey?'left':'right'); break;
+    case 'Enter':
+      e.preventDefault();
+      if(mod) googleSearch(); else openSelected();
+      break;
+    case 'Escape':
+      e.preventDefault();
+      if(input.value){ input.value=''; render(); }
+      else toast('Would close the panel and return to <b>Xcode</b>');
+      break;
+    default:
+      if(document.activeElement!==input && !mod && e.key.length===1) input.focus();
+  }
+});
+input.addEventListener('input',render);
+grid.addEventListener('mousemove',e=>{
+  const c=e.target.closest('.card'); if(!c) return;
+  const i=+c.dataset.i; if(sel.zone!=='grid'||sel.i!==i){ sel={zone:'grid',i}; document.querySelectorAll('.card.sel,.wa.sel').forEach(x=>x.classList.remove('sel')); c.classList.add('sel'); }
+});
+grid.addEventListener('click',e=>{ const c=e.target.closest('.card'); if(c){ sel={zone:'grid',i:+c.dataset.i}; paintSel(); openSelected(); input.focus(); }});
+web.addEventListener('click',e=>{ const w=e.target.closest('.wa'); if(w){ sel={zone:'web',i:+w.dataset.w}; paintSel(); openSelected(); input.focus(); }});
+document.addEventListener('mousedown',e=>{ if(!e.target.closest('.note')) setTimeout(()=>input.focus()); });
+window.addEventListener('resize',paintSel);
+
+render();
+input.focus();
+</script>
+</body>
+</html>

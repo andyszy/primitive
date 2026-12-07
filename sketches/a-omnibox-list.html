@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightspeed · A · Omnibox list</title>
+<style>
+:root{
+  --font: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --accent:#0A6CFF;
+  --panel-bg: rgba(248,248,251,0.70);
+  --panel-edge: rgba(0,0,0,0.10);
+  --panel-inner: rgba(255,255,255,0.65);
+  --text:#1d1d1f;
+  --text2: rgba(29,29,31,0.55);
+  --text3: rgba(29,29,31,0.36);
+  --sep: rgba(0,0,0,0.075);
+  --hover: rgba(0,0,0,0.045);
+  --tag-bg: rgba(0,0,0,0.055);
+  --tag-fg: rgba(29,29,31,0.55);
+  --key-bg: rgba(0,0,0,0.06);
+  --key-edge: rgba(0,0,0,0.08);
+  --sel-text:#fff;
+  --sel-text2: rgba(255,255,255,0.78);
+  --shadow: 0 40px 90px rgba(20,25,60,0.30), 0 10px 30px rgba(20,25,60,0.14);
+  --wall: radial-gradient(1200px 700px at 15% 85%, #f6c9a8 0%, transparent 60%),
+          radial-gradient(1000px 800px at 85% 20%, #b9c9ff 0%, transparent 60%),
+          radial-gradient(900px 600px at 60% 95%, #e9b8d9 0%, transparent 60%),
+          linear-gradient(160deg, #dfe8ff, #f4e6f1 55%, #ffeedd);
+  --win-bg: rgba(255,255,255,0.92);
+  --win-bar: #ececef;
+  --win-line: rgba(0,0,0,0.07);
+  --menubar: rgba(255,255,255,0.45);
+  --toast-bg: rgba(30,30,34,0.88);
+  --toast-fg:#fff;
+  --note-bg: rgba(255,255,255,0.82);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --accent:#2F7BFF;
+    --panel-bg: rgba(34,34,38,0.66);
+    --panel-edge: rgba(255,255,255,0.12);
+    --panel-inner: rgba(255,255,255,0.08);
+    --text: rgba(255,255,255,0.94);
+    --text2: rgba(255,255,255,0.55);
+    --text3: rgba(255,255,255,0.32);
+    --sep: rgba(255,255,255,0.08);
+    --hover: rgba(255,255,255,0.06);
+    --tag-bg: rgba(255,255,255,0.08);
+    --tag-fg: rgba(255,255,255,0.55);
+    --key-bg: rgba(255,255,255,0.09);
+    --key-edge: rgba(255,255,255,0.10);
+    --shadow: 0 40px 90px rgba(0,0,0,0.55), 0 10px 30px rgba(0,0,0,0.35);
+    --wall: radial-gradient(1200px 700px at 15% 85%, #3a2350 0%, transparent 60%),
+            radial-gradient(1000px 800px at 85% 20%, #1c3566 0%, transparent 60%),
+            radial-gradient(900px 600px at 60% 95%, #4a2a3e 0%, transparent 60%),
+            linear-gradient(160deg, #0e1424, #1a1426 55%, #22161a);
+    --win-bg: rgba(38,38,42,0.94);
+    --win-bar: #2c2c31;
+    --win-line: rgba(255,255,255,0.06);
+    --menubar: rgba(0,0,0,0.30);
+    --toast-bg: rgba(245,245,247,0.92);
+    --toast-fg:#1d1d1f;
+    --note-bg: rgba(30,30,34,0.82);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:var(--font);color:var(--text);background:var(--wall);-webkit-font-smoothing:antialiased;font-size:13px}
+
+/* ---------- fake desktop ---------- */
+.menubar{position:fixed;top:0;left:0;right:0;height:26px;background:var(--menubar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);display:flex;align-items:center;gap:18px;padding:0 14px;font-size:13px;color:var(--text)}
+.menubar b{font-weight:700}
+.menubar .sp{flex:1}
+.menubar .dim{opacity:.85}
+.fwin{position:fixed;background:var(--win-bg);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,0.18);overflow:hidden;border:0.5px solid var(--win-line)}
+.fwin .bar{height:34px;background:var(--win-bar);display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:0.5px solid var(--win-line);font-size:12px;color:var(--text2)}
+.fwin .dots{display:flex;gap:7px;margin-right:10px}
+.fwin .dots i{width:11px;height:11px;border-radius:50%;display:block}
+.fwin .dots i:nth-child(1){background:#ff5f57}.fwin .dots i:nth-child(2){background:#febc2e}.fwin .dots i:nth-child(3){background:#28c840}
+.fwin .ln{height:9px;border-radius:5px;background:var(--win-line);margin:10px 16px}
+.fwin .tabs{display:flex;gap:6px}
+.fwin .tabs span{background:var(--win-line);border-radius:7px;padding:3px 10px;font-size:11px;white-space:nowrap}
+.dock{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:7px 9px;border-radius:22px;background:var(--menubar);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:0.5px solid var(--panel-edge)}
+.dock .ic{width:44px;height:44px;border-radius:11px}
+.dock .ic svg{width:26px;height:26px}
+.dock .ic span{font-size:20px}
+
+/* ---------- panel ---------- */
+.panel{position:fixed;left:50%;top:17vh;width:720px;transform:translateX(-50%);border-radius:24px;background:var(--panel-bg);
+  backdrop-filter:blur(48px) saturate(190%);-webkit-backdrop-filter:blur(48px) saturate(190%);
+  border:0.5px solid var(--panel-edge);box-shadow:var(--shadow), inset 0 0.5px 0 var(--panel-inner);overflow:hidden;display:flex;flex-direction:column}
+.panel.hidden{display:none}
+.field{display:flex;align-items:center;gap:10px;height:60px;padding:0 20px 0 18px}
+.field svg.mag{flex:none;opacity:.5}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 8px;border-radius:8px;background:var(--accent);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.chip .ic{width:18px;height:18px;border-radius:5px}
+.chip .ic svg{width:12px;height:12px}
+.chip .x{opacity:.75;font-weight:500;font-size:12px;padding:0 2px}
+.chip[hidden]{display:none}
+#q{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:22px;font-weight:400;color:var(--text);letter-spacing:-0.2px;caret-color:var(--accent)}
+#q::placeholder{color:var(--text3)}
+.divider{height:0.5px;background:var(--sep)}
+.list{max-height:428px;overflow-y:auto;padding:6px 8px;scrollbar-width:thin}
+.sect{display:flex;justify-content:space-between;align-items:baseline;padding:8px 10px 4px;font-size:11.5px;font-weight:600;color:var(--text3)}
+.sect span:last-child{font-weight:400;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;align-items:center;gap:11px;height:40px;padding:0 10px;border-radius:10px;cursor:default}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent);color:var(--sel-text)}
+.row .txt{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.row .t{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.row .s{font-size:12.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;flex:0 10000 auto;min-width:40px}
+.row.sel .s{color:var(--sel-text2)}
+.row .t em{font-style:normal;font-weight:700;color:var(--accent)}
+.row.sel .t em{color:#fff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.row .tag{flex:none;font-size:11px;font-weight:500;color:var(--tag-fg);background:var(--tag-bg);border-radius:5px;padding:2px 6px}
+.row.sel .tag{color:var(--sel-text);background:rgba(255,255,255,0.2)}
+.row .hint{flex:none;display:none;align-items:center;gap:5px;font-size:12px;color:var(--sel-text2)}
+.row.sel .hint{display:inline-flex}
+.row .hint kbd{font:inherit;font-size:11px;background:rgba(255,255,255,0.22);border-radius:4px;padding:1px 5px;color:#fff}
+.empty{padding:22px;text-align:center;color:var(--text3)}
+
+.ic{position:relative;flex:none;width:24px;height:24px;border-radius:6.5px;display:flex;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 0.5px rgba(0,0,0,0.12)}
+.ic span{font-size:12.5px;font-weight:700;line-height:1;letter-spacing:-0.3px}
+.ic .mono{font-family:ui-monospace,Menlo,monospace;font-size:10.5px}
+.ic svg{width:16px;height:16px}
+.badge{position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,0.15);display:flex;align-items:center;justify-content:center}
+.badge.win::after{content:"";width:7px;height:5px;border:1.3px solid #555;border-top-width:2.2px;border-radius:1.5px}
+.badge.code{background:#1d1d1f}
+.badge.code::after{content:">";color:#fff;font:700 9px/1 ui-monospace,Menlo,monospace;margin-top:-1px}
+
+.foot{display:flex;align-items:center;gap:14px;height:38px;padding:0 14px 0 18px;border-top:0.5px solid var(--sep);font-size:12px;color:var(--text2)}
+.foot .left{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot .k{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.foot kbd,.note kbd,.wake kbd{font:inherit;font-size:11px;min-width:18px;text-align:center;background:var(--key-bg);border:0.5px solid var(--key-edge);border-radius:5px;padding:1px 5px;color:var(--text)}
+
+/* actions popover */
+.actions{position:absolute;right:12px;bottom:46px;width:290px;border-radius:14px;background:var(--panel-bg);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  border:0.5px solid var(--panel-edge);box-shadow:0 18px 50px rgba(0,0,0,0.25);padding:6px;display:none}
+.actions.open{display:block}
+.actions .hd{font-size:11.5px;color:var(--text3);font-weight:600;padding:6px 8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actions .a{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 9px;border-radius:7px;font-size:13px}
+.actions .a.sel{background:var(--accent);color:#fff}
+.actions .a kbd{font:inherit;font-size:11px;opacity:.6}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:88px;transform:translate(-50%,8px);background:var(--toast-bg);color:var(--toast-fg);font-size:13px;padding:9px 16px;border-radius:12px;opacity:0;pointer-events:none;
+  transition:opacity .14s ease, transform .14s ease;max-width:640px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 10px 30px rgba(0,0,0,0.25)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast b{font-weight:600}
+
+.wake{position:fixed;left:50%;top:30vh;transform:translateX(-50%);color:var(--text2);font-size:14px;display:none;background:var(--note-bg);padding:10px 16px;border-radius:12px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.wake.on{display:block}
+
+/* design note */
+.note{position:fixed;right:16px;top:40px;width:282px;background:var(--note-bg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:0.5px solid var(--panel-edge);border-radius:14px;padding:12px 14px 10px;font-size:11.5px;line-height:1.45;color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,0.12)}
+.note h4{margin:0 0 6px;font-size:12px;font-weight:700}
+.note h4 small{font-weight:500;color:var(--text2)}
+.note ol{margin:0;padding-left:17px}
+.note li{margin-bottom:5px}
+.note .try{margin-top:8px;padding-top:7px;border-top:0.5px solid var(--sep);color:var(--text2)}
+.note .close{position:absolute;right:10px;top:8px;color:var(--text3);cursor:pointer;font-size:13px}
+@media (max-width:1100px){.note{display:none}}
+</style>
+</head>
+<body>
+
+<!-- fake desktop -->
+<div class="menubar"><b>Xcode</b><span class="dim">File</span><span class="dim">Edit</span><span class="dim">View</span><span class="dim">Find</span><span class="dim">Navigate</span><span class="dim">Product</span><span class="dim">Window</span><span class="sp"></span><span class="dim">Sun Dec 6&nbsp;&nbsp;10:42 AM</span></div>
+<div class="fwin" style="left:4vw;top:7vh;width:52vw;height:64vh">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>Lightspeed — PanelController.swift</div>
+  <div style="display:flex;height:100%"><div style="width:22%;border-right:0.5px solid var(--win-line)"><div class="ln"></div><div class="ln" style="width:60%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:50%"></div><div class="ln" style="width:66%"></div></div>
+  <div style="flex:1"><div class="ln" style="width:40%"></div><div class="ln" style="width:72%"></div><div class="ln" style="width:58%"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:35%"></div><div class="ln" style="width:64%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:44%"></div><div class="ln" style="width:76%"></div><div class="ln" style="width:52%"></div></div></div>
+</div>
+<div class="fwin" style="left:44vw;top:22vh;width:50vw;height:58vh">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="tabs"><span>Add omnibox scoping #412</span><span>Q1 Planning</span><span>Hacker News</span><span>LS-142</span></div></div>
+  <div class="ln" style="width:30%;height:14px;margin-top:20px"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:74%"></div><div class="ln" style="width:62%"></div><div class="ln" style="width:85%"></div><div class="ln" style="width:40%"></div>
+</div>
+<div class="dock" id="dock"></div>
+
+<div class="wake" id="wake">Press <kbd>⌃</kbd> <kbd>Space</kbd> (or click anywhere) to summon Lightspeed</div>
+
+<!-- the launcher -->
+<div class="panel" id="panel" role="dialog" aria-label="Lightspeed">
+  <div class="field">
+    <svg class="mag" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg>
+    <span class="chip" id="chip" hidden title="Remove scope (⌫)"></span>
+    <input id="q" autocomplete="off" spellcheck="false" autofocus>
+  </div>
+  <div class="divider"></div>
+  <div class="list" id="list" role="listbox"></div>
+  <div class="foot" id="foot"></div>
+  <div class="actions" id="actions"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="note" id="note">
+  <span class="close" id="noteX">×</span>
+  <h4>Direction A: one ranked list <small>· decisions to react to</small></h4>
+  <ol>
+    <li><b>Every source competes in one list.</b> Tabs, Claude sessions, windows and apps share a single ranking, and the tag on the right says what each row is. No section headers once you type.</li>
+    <li><b>Empty field means recents, with the previous thing preselected</b>, so <kbd>⌘Space</kbd> <kbd>↵</kbd> flips back like <kbd>⌘Tab</kbd>.</li>
+    <li><b>Scope is a chip in the field.</b> Type <kbd>c</kbd>␣ for Chrome tabs, <kbd>cl</kbd>␣ Claude, <kbd>w</kbd>␣ windows, <kbd>a</kbd>␣ apps, or press <kbd>⇥</kbd> on any row to narrow to its kind. <kbd>⌫</kbd> on an empty field drops it.</li>
+    <li><b>Enter always does something.</b> A URL gets "Open" on top, and "Search Google" is always the last row.</li>
+    <li><b>Claude sessions are first-class rows</b> with project folder and last-active time, ranked by recency like windows.</li>
+  </ol>
+  <div class="try">Try: <i>fix auth</i>, <i>cl light</i>, <i>linear.app</i>, <i>xc</i>, or ⇥ on a tab row. ⌘Space is taken by Spotlight in a browser, so ⌃Space toggles the panel here.</div>
+</div>
+
+<script>
+/* ---------------- icons ---------------- */
+const IC = {
+  chrome:{bg:'conic-gradient(from -30deg,#EA4335 0 120deg,#FBBC05 0 240deg,#34A853 0)',svg:'<circle cx="10" cy="10" r="4.8" fill="#fff"/><circle cx="10" cy="10" r="3.3" fill="#1A73E8"/>'},
+  claude:{bg:'#D97757',svg:'<g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M10 3.5v13M3.5 10h13M5.4 5.4l9.2 9.2M14.6 5.4l-9.2 9.2"/></g>'},
+  xcode:{bg:'linear-gradient(180deg,#5AB8FF,#1460D6)',svg:'<path d="M5 15.5l7-7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M10 4.5l5.5 5.5-2 2L8 6.5z" fill="#fff"/>'},
+  slack:{bg:'#4A154B',t:'#'},
+  figma:{bg:'#1E1E1E',svg:'<circle cx="8" cy="5.5" r="2.5" fill="#F24E1E"/><circle cx="12" cy="5.5" r="2.5" fill="#FF7262"/><circle cx="8" cy="10" r="2.5" fill="#A259FF"/><circle cx="12" cy="10" r="2.5" fill="#1ABCFE"/><circle cx="8" cy="14.5" r="2.5" fill="#0ACF83"/>'},
+  terminal:{bg:'#1d1d1f',t:'&gt;_',mono:1},
+  finder:{bg:'linear-gradient(90deg,#3FA9F5 50%,#DCEFFF 50%)',svg:'<path d="M7 7v2M13 7v2M6 13c2.5 2 5.5 2 8 0" stroke="#123" stroke-width="1.6" stroke-linecap="round" fill="none"/>'},
+  notes:{bg:'linear-gradient(180deg,#FFD84D 32%,#fff 32%)',svg:'<path d="M5 10h10M5 13h10M5 16h6" stroke="#c9c9c9" stroke-width="1.2"/>'},
+  safari:{bg:'linear-gradient(180deg,#3BC6FF,#1478F0)',svg:'<circle cx="10" cy="10" r="7" fill="#fff"/><path d="M13.5 6.5L11 11 6.5 13.5 9 9z" fill="#FF3B30"/>'},
+  calendar:{bg:'linear-gradient(180deg,#FF3B30 30%,#fff 30%)',t:'6',fg:'#1d1d1f'},
+  linear:{bg:'linear-gradient(135deg,#8188F8,#5E6AD2)',svg:'<circle cx="10" cy="10" r="6" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M5.5 11.5l3 3" stroke="#fff" stroke-width="1.8"/>'},
+  settings:{bg:'linear-gradient(180deg,#a3a8ae,#5f6368)',svg:'<circle cx="10" cy="10" r="5.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-dasharray="2.2 1.6"/><circle cx="10" cy="10" r="2" fill="#fff"/>'},
+  music:{bg:'linear-gradient(180deg,#FF5B6E,#FA233B)',svg:'<path d="M8 14.5V5.5l7-1.5v9" stroke="#fff" stroke-width="1.6" fill="none"/><circle cx="6.5" cy="14.5" r="1.8" fill="#fff"/><circle cx="13.5" cy="13" r="1.8" fill="#fff"/>'},
+  preview:{bg:'linear-gradient(180deg,#86C5FF,#3478F6)',svg:'<rect x="5" y="5" width="10" height="10" rx="1.5" fill="#fff"/><path d="M6 13l3-3 2 2 1.5-1.5L14 13z" fill="#3478F6"/>'},
+  activity:{bg:'#1d1d1f',svg:'<path d="M3.5 11h3l2-5 3 8 2-3h3" stroke="#34C759" stroke-width="1.6" fill="none" stroke-linejoin="round"/>'},
+  zed:{bg:'#0751CF',t:'Z'},
+  messages:{bg:'linear-gradient(180deg,#5CF777,#0BC33A)',svg:'<path d="M10 4.5c3.6 0 6 2.1 6 4.8s-2.4 4.8-6 4.8c-.7 0-1.4-.1-2-.3L5 15l.8-2.5C4.7 11.6 4 10.5 4 9.3 4 6.6 6.4 4.5 10 4.5z" fill="#fff"/>'},
+  github:{bg:'#1f2328',svg:'<circle cx="10" cy="10" r="5.6" fill="#fff"/><circle cx="8" cy="9.5" r="1" fill="#1f2328"/><circle cx="12" cy="9.5" r="1" fill="#1f2328"/><path d="M5.6 6.2L6 3.8l2 1.6M14.4 6.2L14 3.8l-2 1.6" fill="#fff"/>'},
+  gdocs:{bg:'#1A73E8',svg:'<rect x="5.5" y="3.5" width="9" height="13" rx="1.2" fill="#fff"/><path d="M7.5 8h5M7.5 10.5h5M7.5 13h3" stroke="#1A73E8" stroke-width="1.1"/>'},
+  hn:{bg:'#FF6600',t:'Y'},
+  appledev:{bg:'#1d1d1f',t:'&lt;/&gt;',mono:1},
+  so:{bg:'#F48024',svg:'<path d="M5 12v4h10v-4" stroke="#fff" stroke-width="1.6" fill="none"/><path d="M7 13.5h6M7.3 11l5.8 1M8.2 8.5l5.4 2.3M9.8 6.2l4.6 3.6" stroke="#fff" stroke-width="1.4"/>'},
+  gmail:{bg:'#fff',svg:'<path d="M4 6.5v8h2.5V9.3L10 12l3.5-2.7v5.2H16v-8l-6 4.5z" fill="#EA4335"/>'},
+  raycast:{bg:'#FF6363',svg:'<path d="M6 10l4-4 4 4-4 4z" fill="none" stroke="#fff" stroke-width="1.8"/>'},
+  youtube:{bg:'#FF0000',svg:'<path d="M8 6.5v7l6-3.5z" fill="#fff"/>'},
+  globe:{bg:'linear-gradient(180deg,#8E9BAE,#58677D)',svg:'<circle cx="10" cy="10" r="6" fill="none" stroke="#fff" stroke-width="1.4"/><ellipse cx="10" cy="10" rx="2.6" ry="6" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M4 10h12" stroke="#fff" stroke-width="1.2"/>'},
+  google:{bg:'#fff',t:'G',fg:'#4285F4'},
+  windows:{bg:'linear-gradient(180deg,#9aa3b2,#5e6878)',svg:'<rect x="4" y="6" width="9" height="7" rx="1.2" fill="none" stroke="#fff" stroke-width="1.4"/><rect x="7" y="3.8" width="9" height="7" rx="1.2" fill="#fff" opacity=".55"/>'},
+  apps:{bg:'linear-gradient(180deg,#9aa3b2,#5e6878)',svg:'<g fill="#fff"><rect x="4" y="4" width="5" height="5" rx="1.3"/><rect x="11" y="4" width="5" height="5" rx="1.3"/><rect x="4" y="11" width="5" height="5" rx="1.3"/><rect x="11" y="11" width="5" height="5" rx="1.3"/></g>'},
+};
+function iconHTML(k, badge){
+  const d = IC[k] || IC.globe;
+  const inner = d.svg ? `<svg viewBox="0 0 20 20">${d.svg}</svg>` : `<span class="${d.mono?'mono':''}" style="color:${d.fg||'#fff'}">${d.t}</span>`;
+  return `<div class="ic" style="background:${d.bg}">${inner}${badge?`<i class="badge ${badge}"></i>`:''}</div>`;
+}
+
+/* ---------------- data ---------------- */
+// mru = minutes since last focused (null = never used recently)
+let N = 0;
+const T = (title, url, icon, mru) => ({id:'t'+(N++), type:'tab', title, url, host:url.split('/')[0], icon, mru});
+const C = (title, kind, path, icon, mru) => ({id:'c'+(N++), type:'claude', title, kind, path, icon:'claude', mru});
+const W = (title, app, icon, mru) => ({id:'w'+(N++), type:'window', title, app, icon, mru});
+const A = (title, icon, running, mru, kw) => ({id:'a'+(N++), type:'app', title, icon, running, mru, kw});
+
+const ITEMS = [
+  // Chrome tabs
+  T('Add omnibox scoping to launcher · Pull Request #412','github.com/lightspeed-app/lightspeed/pull/412','github',1),
+  T('Fix flaky auth test in CI · Pull Request #398','github.com/acme/api/pull/398','github',95),
+  T('lightspeed-app/lightspeed: Keyboard-first launcher','github.com/lightspeed-app/lightspeed','github',300),
+  T('Q1 Planning — Lightspeed roadmap','docs.google.com/document/d/1qP3','gdocs',22),
+  T('Launcher keyboard spec','docs.google.com/document/d/8xKe','gdocs',140),
+  T('LS-142 Tab scoping chip in search field','linear.app/lightspeed/issue/LS-142','linear',9),
+  T('My issues · Linear','linear.app/lightspeed/my-issues','linear',260),
+  T('Hacker News','news.ycombinator.com','hn',38),
+  T('Show HN: A keyboard-first window switcher for macOS','news.ycombinator.com/item?id=46120331','hn',41),
+  T('NSPanel | Apple Developer Documentation','developer.apple.com/documentation/appkit/nspanel','appledev',180),
+  T('Enumerate windows with the Accessibility API - Stack Overflow','stackoverflow.com/questions/7422666','so',420),
+  T('Inbox (3) - Gmail','mail.google.com/mail/u/0','gmail',55),
+  T('Raycast Store','raycast.com/store',  'raycast',1500),
+  T('WWDC26: What’s new in AppKit - YouTube','youtube.com/watch?v=kD8x2','youtube',2900),
+  // Claude sessions
+  C('Lightspeed launcher design','Claude Code','~/code/lightspeed','claude',4),
+  C('Fix flaky auth test','Claude Code','~/code/api','claude',120),
+  C('Fuzzy ranking algorithm','Claude Code','~/code/lightspeed','claude',1320),
+  C('Chrome tab enumeration via AppleScript','Claude Code','~/code/lightspeed','claude',190),
+  C('Migrate Convex schema to v3','Claude Code','~/code/rabbit','claude',2880),
+  C('Release notes for 0.4','Claude Code','~/code/lightspeed','claude',8600),
+  C('Draft newsletter intro','Chat','','claude',1440),
+  C('Explain AXUIElement focus rules','Chat','','claude',7200),
+  // Windows
+  W('Lightspeed — PanelController.swift','Xcode','xcode',0),
+  W('lightspeed — zsh — 120×40','Terminal','terminal',14),
+  W('api — npm test — 96×30','Terminal','terminal',118),
+  W('#design — Slack','Slack','slack',17),
+  W('Lightspeed panel v3','Figma','figma',30),
+  W('Downloads','Finder','finder',600),
+  W('Launcher ideas','Notes','notes',75),
+  // Apps
+  A('Google Chrome','chrome',true,1,'browser'),
+  A('Claude','claude',true,4,'ai anthropic'),
+  A('Xcode','xcode',true,0,'ide swift'),
+  A('Terminal','terminal',true,14,'shell zsh'),
+  A('Slack','slack',true,17,'chat'),
+  A('Figma','figma',true,30,'design'),
+  A('Finder','finder',true,600,'files'),
+  A('Notes','notes',true,75,''),
+  A('Messages','messages',true,null,'imessage sms'),
+  A('Safari','safari',false,null,'browser'),
+  A('Calendar','calendar',false,null,'events'),
+  A('Linear','linear',false,null,'issues'),
+  A('Zed','zed',false,null,'editor'),
+  A('System Settings','settings',false,null,'preferences'),
+  A('Music','music',false,null,''),
+  A('Preview','preview',false,null,'pdf images'),
+  A('Activity Monitor','activity',false,null,'cpu memory'),
+];
+let frontId = ITEMS.find(i=>i.type==='window' && i.app==='Xcode').id; // what is in front right now
+
+const SCOPES = {
+  tab:   {label:'Chrome Tabs', icon:'chrome', noun:'tabs', verb:'Switch'},
+  claude:{label:'Claude', icon:'claude', noun:'sessions', verb:'Resume'},
+  window:{label:'Windows', icon:'windows', noun:'windows', verb:'Switch'},
+  app:   {label:'Apps', icon:'apps', noun:'apps', verb:'Open'},
+};
+const PREFIX = {c:'tab', t:'tab', cl:'claude', w:'window', a:'app'};
+const SCOPE_ROWS = Object.entries(SCOPES).map(([k,s])=>({id:'scope-'+k, type:'scope', scope:k, title:'Search '+s.label, icon:s.icon,
+  kw: k==='tab' ? 'chrome tabs browser' : k==='claude' ? 'claude sessions code chats' : k==='window' ? 'windows' : 'apps applications'}));
+const TAG = {tab:'Tab', claude:'Claude', window:'Window', app:'App', web:'Web', google:'Web', scope:'Scope'};
+
+/* ---------------- helpers ---------------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago = m => m==null ? '' : m<1 ? 'now' : m<60 ? Math.round(m)+'m ago' : m<1440 ? Math.round(m/60)+'h ago' : m<2880 ? 'yesterday' : Math.round(m/1440)+'d ago';
+function subOf(it){
+  switch(it.type){
+    case 'tab': return it.host;
+    case 'claude': return [it.kind, it.path, ago(it.mru)].filter(Boolean).join(' · ');
+    case 'window': return it.app;
+    case 'app': return it.running ? 'Running' : 'Application';
+    case 'scope': { const n = ITEMS.filter(i=>i.type===it.scope).length; return `${n} ${SCOPES[it.scope].noun} · ⇥ to narrow`; }
+    default: return it.sub || '';
+  }
+}
+function verbOf(it){
+  switch(it.type){
+    case 'tab': return 'Switch'; case 'claude': return 'Resume'; case 'window': return 'Switch';
+    case 'app': return it.running ? 'Switch' : 'Open'; case 'web': return 'Open'; case 'google': return 'Search';
+    case 'scope': return 'Narrow';
+  }
+}
+const isWS = (t,k) => k===0 || /[\s\-—_/.·#:(|]/.test(t[k-1]);
+
+function fuzzy(q, t){
+  const i = t.indexOf(q);
+  if(i >= 0){
+    const ws = isWS(t,i);
+    const s = (ws ? 20 + q.length*10 : 8 + q.length*6) + (i===0 ? 30 : ws ? 18 : 0) - Math.min(i,30)*0.3 + (q===t ? 30 : 0);
+    const idx = []; for(let k=i;k<i+q.length;k++) idx.push(k);
+    return {s, idx};
+  }
+  let ti = 0, s = 0, prev = -2; const idx = [];
+  for(const c of q){
+    let k = -1;
+    if(t[ti] === c) k = ti;
+    else {
+      let first = -1;
+      for(let j=ti;j<t.length;j++){ if(t[j]!==c) continue; if(first<0) first=j; if(isWS(t,j)){ k=j; break; } }
+      if(k<0) k = first;
+    }
+    if(k < 0) return null;
+    s += k===prev+1 ? 8 : isWS(t,k) ? 9 : 1;
+    s -= Math.min(k-ti, 12) * 0.15;
+    idx.push(k); prev = k; ti = k+1;
+  }
+  if(s < q.length*3.2) return null;
+  return {s, idx};
+}
+const TYPE_BOOST = {scope:9, window:2, tab:2, claude:2, app:0};
+function scoreItem(it, tokens){
+  const title = it.title.toLowerCase();
+  const other = (subOf(it) + ' ' + (it.url||'') + ' ' + (it.app||'') + ' ' + (it.kw||'') + ' ' + (it.path||'')).toLowerCase();
+  let total = 0; const hl = new Set();
+  for(const tok of tokens){
+    const a = fuzzy(tok, title), b = fuzzy(tok, other);
+    if(!a && !b) return null;
+    if(a && (!b || a.s >= b.s*0.6)){ total += a.s; a.idx.forEach(i=>hl.add(i)); }
+    else total += b.s*0.6;
+  }
+  total += 30 * hl.size / title.length;   // short, fully-matched titles ("Slack", "Google Chrome") beat long ones
+  if(it.mru != null) total += 14*Math.exp(-it.mru/240);
+  total += TYPE_BOOST[it.type] || 0;
+  if(it.running) total += 3;
+  return {s: total, hl};
+}
+function looksLikeUrl(q){
+  if(/\s/.test(q)) return false;
+  return /^https?:\/\/\S+$/i.test(q) || /^(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/i.test(q)
+      || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(q);
+}
+function hlTitle(title, hl){
+  if(!hl || !hl.size) return esc(title);
+  let out = '', open = false;
+  for(let i=0;i<title.length;i++){
+    const on = hl.has(i);
+    if(on && !open){ out += '<em>'; open = true; }
+    if(!on && open){ out += '</em>'; open = false; }
+    out += esc(title[i]);
+  }
+  return out + (open ? '</em>' : '');
+}
+
+/* ---------------- state ---------------- */
+const $ = id => document.getElementById(id);
+const panel = $('panel'), input = $('q'), list = $('list'), chip = $('chip'), foot = $('foot'), actionsEl = $('actions'), toastEl = $('toast');
+let scope = null, rows = [], sel = 0, actOpen = false, actSel = 0, header = null;
+
+function compute(){
+  const raw = input.value.trim();
+  header = null;
+  const pool = ITEMS.filter(it => !scope || it.type === scope);
+  if(!raw){
+    let r;
+    if(scope){
+      r = pool.slice().sort((a,b)=> (a.mru??1e9) - (b.mru??1e9) || a.title.localeCompare(b.title));
+      header = {l: SCOPES[scope].label, r: `${r.length} ${SCOPES[scope].noun}, most recent first`};
+    } else {
+      r = ITEMS.filter(it => it.mru != null && it.id !== frontId)
+               // apps whose windows, tabs or sessions are already listed don't get a second row
+               .filter(it => !(it.type==='app' && (it.title==='Google Chrome' || it.title==='Claude' || ITEMS.some(w=>w.type==='window' && w.app===it.title && w.mru!=null))))
+               .sort((a,b)=>a.mru-b.mru).slice(0,9);
+      const front = ITEMS.find(i=>i.id===frontId);
+      header = {l:'Recent', r: front ? 'In front: ' + front.title : ''};
+    }
+    return r.map(it=>({it, hl:null}));
+  }
+  const tokens = raw.toLowerCase().split(/\s+/).filter(Boolean);
+  const cand = scope ? pool : pool.concat(SCOPE_ROWS);
+  const scored = [];
+  for(const it of cand){ const m = scoreItem(it, tokens); if(m) scored.push({it, hl:m.hl, s:m.s}); }
+  scored.sort((a,b)=>b.s-a.s);
+  const out = [];
+  if(looksLikeUrl(raw)){
+    const url = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+    out.push({it:{id:'url', type:'web', title:'Open ' + raw, sub:'in Google Chrome', icon:'globe', url}});
+  }
+  out.push(...scored.slice(0, 30));
+  out.push({it:{id:'google', type:'google', title:`Search Google for “${raw}”`, sub:'google.com', icon:'google', q:raw}});
+  return out;
+}
+
+function render(keepSel){
+  rows = compute();
+  if(!keepSel) sel = 0;
+  sel = Math.max(0, Math.min(sel, rows.length-1));
+  let h = '';
+  if(header) h += `<div class="sect"><span>${esc(header.l)}</span><span>${esc(header.r)}</span></div>`;
+  if(!rows.length) h += `<div class="empty">Nothing here yet</div>`;
+  rows.forEach((r,i)=>{
+    const it = r.it;
+    const badge = it.type==='window' ? 'win' : (it.type==='claude' && it.kind==='Claude Code') ? 'code' : '';
+    const sub = it.sub ?? subOf(it);
+    const hint = it.type==='scope' ? `Narrow <kbd>⇥</kbd>` : `${verbOf(it)} <kbd>↵</kbd>`;
+    h += `<div class="row${i===sel?' sel':''}" data-i="${i}" role="option">
+      ${iconHTML(it.icon, badge)}
+      <div class="txt"><span class="t">${hlTitle(it.title, r.hl)}</span><span class="s">${esc(sub)}</span></div>
+      <span class="hint">${hint}</span>
+      <span class="tag">${TAG[it.type]}</span>
+    </div>`;
+  });
+  list.innerHTML = h;
+  // chip + placeholder
+  if(scope){
+    chip.hidden = false;
+    chip.innerHTML = iconHTML(SCOPES[scope].icon) + esc(SCOPES[scope].label) + '<span class="x">×</span>';
+    input.placeholder = `Search ${SCOPES[scope].label.toLowerCase()}…`;
+  } else {
+    chip.hidden = true;
+    input.placeholder = 'Search tabs, Claude, windows, apps, or type a URL';
+  }
+  renderFoot();
+  scrollSel();
+}
+function renderFoot(){
+  const cur = rows[sel] && rows[sel].it;
+  const newWhat = cur && (cur.type==='web' || cur.type==='google') ? 'New Tab' : 'New Window';
+  const n = rows.filter(r=>r.it.type!=='google' && r.it.type!=='web').length;
+  const left = !input.value.trim() && !scope ? 'Lightspeed'
+             : scope ? `${n} in ${SCOPES[scope].label} · ⌫ to widen` : `${n} result${n===1?'':'s'}`;
+  foot.innerHTML = `<span class="left">${esc(left)}</span>
+    <span class="k"><kbd>↑</kbd><kbd>↓</kbd> Move</span>
+    <span class="k"><kbd>↵</kbd> Open</span>
+    <span class="k"><kbd>⌘↵</kbd> ${newWhat}</span>
+    <span class="k"><kbd>⇥</kbd> Scope</span>
+    <span class="k"><kbd>⌘K</kbd> Actions</span>
+    <span class="k"><kbd>esc</kbd></span>`;
+}
+function scrollSel(){
+  const el = list.querySelector('.row.sel');
+  if(el) el.scrollIntoView({block:'nearest'});
+}
+function moveSel(d){
+  if(!rows.length) return;
+  sel = (sel + d + rows.length) % rows.length;
+  list.querySelectorAll('.row').forEach(el => el.classList.toggle('sel', +el.dataset.i === sel));
+  renderFoot(); scrollSel();
+}
+
+/* ---------------- actions ---------------- */
+let toastT;
+function toast(html){
+  toastEl.innerHTML = html; toastEl.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(()=>toastEl.classList.remove('on'), 1900);
+}
+function describe(it, alt){
+  const q = s => `“<b>${esc(s)}</b>”`;
+  switch(it.type){
+    case 'tab': return alt ? `Move Chrome tab ${q(it.title)} to a new window` : `Switch to Chrome tab ${q(it.title)} · ${esc(it.host)}`;
+    case 'claude': return alt ? `Open Claude session ${q(it.title)} in a new window` : `Resume Claude ${it.kind==='Chat'?'chat':'Code session'} ${q(it.title)}${it.path?' in '+esc(it.path):''}`;
+    case 'window': return alt ? `Open a new ${esc(it.app)} window` : `Bring ${esc(it.app)} window ${q(it.title)} to front`;
+    case 'app': return alt ? `Open a new ${esc(it.title)} window` : (it.running ? `Switch to ${q(it.title)}` : `Launch ${q(it.title)}`);
+    case 'web': return `Open <b>${esc(it.url)}</b> in Chrome${alt?' (new tab)':''}`;
+    case 'google': return `Search Google for ${q(it.q)}${alt?' in a new tab':''}`;
+  }
+}
+function open(it, alt){
+  if(it.type === 'scope'){ setScope(it.scope); return; }
+  toast(describe(it, alt));
+  // Update MRU so ⌘Space ↵ flips back
+  if(ITEMS.includes(it) && it.id !== frontId){
+    ITEMS.forEach(x => { if(x.mru != null) x.mru += 0.2; });
+    const prev = ITEMS.find(x=>x.id===frontId);
+    if(prev) prev.mru = 0;
+    it.mru = 0; frontId = it.id;
+  }
+  const appName = it.type==='tab'||it.type==='web'||it.type==='google' ? 'Google Chrome' : it.type==='claude' ? 'Claude' : it.type==='window' ? it.app : it.title;
+  document.querySelector('.menubar b').textContent = appName;
+  input.value = ''; scope = null;
+  closeActions();
+  hidePanel();
+}
+function setScope(s){
+  scope = s;
+  const m = input.value.match(/^\s*(cl|c|t|w|a)\s+(.*)$/i);
+  if(m) input.value = m[2];
+  render();
+}
+function actionsFor(it){
+  const L = [];
+  const push = (label, key, fn) => L.push({label, key, fn});
+  switch(it.type){
+    case 'tab':
+      push('Switch to Tab','↵',()=>open(it)); push('Move to New Window','⌘↵',()=>open(it,true));
+      push('Copy URL','⌘C',()=>toast(`Copied <b>https://${esc(it.url)}</b>`)); push('Close Tab','⌘W',()=>toast(`Close tab “<b>${esc(it.title)}</b>”`)); break;
+    case 'claude':
+      push('Resume Session','↵',()=>open(it)); push('Open in New Window','⌘↵',()=>open(it,true));
+      if(it.path) push('Reveal Project in Finder','⌘R',()=>toast(`Reveal <b>${esc(it.path)}</b> in Finder`));
+      push('Copy Session Link','⌘C',()=>toast('Copied link to session')); push('Archive Session','⌘⌫',()=>toast(`Archive “<b>${esc(it.title)}</b>”`)); break;
+    case 'window':
+      push('Switch to Window','↵',()=>open(it)); push('New '+it.app+' Window','⌘↵',()=>open(it,true));
+      push('Minimize','⌘M',()=>toast('Minimize window')); push('Close Window','⌘W',()=>toast('Close window')); push('Quit '+it.app,'⌘Q',()=>toast(`Quit <b>${esc(it.app)}</b>`)); break;
+    case 'app':
+      push(it.running?'Switch to App':'Open','↵',()=>open(it)); push('New Window','⌘↵',()=>open(it,true));
+      push('Show in Finder','⌘R',()=>toast(`Reveal ${esc(it.title)}.app in Finder`)); if(it.running) push('Quit','⌘Q',()=>toast(`Quit <b>${esc(it.title)}</b>`)); break;
+    case 'scope':
+      push('Narrow to '+SCOPES[it.scope].label,'⇥',()=>setScope(it.scope)); break;
+    default:
+      push('Open','↵',()=>open(it)); push('Open in New Tab','⌘↵',()=>open(it,true));
+      push('Copy','⌘C',()=>toast('Copied')); break;
+  }
+  return L;
+}
+let actList = [];
+function openActions(){
+  const it = rows[sel] && rows[sel].it; if(!it) return;
+  actList = actionsFor(it); actSel = 0; actOpen = true; renderActions();
+}
+function renderActions(){
+  const it = rows[sel].it;
+  actionsEl.innerHTML = `<div class="hd">${esc(it.title)}</div>` + actList.map((a,i)=>`<div class="a${i===actSel?' sel':''}" data-a="${i}"><span>${esc(a.label)}</span><kbd>${a.key}</kbd></div>`).join('');
+  actionsEl.classList.add('open');
+}
+function closeActions(){ actOpen = false; actionsEl.classList.remove('open'); }
+
+/* ---------------- panel show/hide ---------------- */
+function showPanel(){
+  panel.classList.remove('hidden'); $('wake').classList.remove('on');
+  input.value = ''; scope = null; render(); input.focus();
+}
+function hidePanel(){
+  panel.classList.add('hidden'); closeActions();
+  setTimeout(()=>{ if(panel.classList.contains('hidden')) $('wake').classList.add('on'); }, 600);
+}
+
+/* ---------------- events ---------------- */
+input.addEventListener('input', ()=>{
+  if(!scope){
+    const m = input.value.match(/^(cl|c|t|w|a) (.*)$/i);
+    if(m){ scope = PREFIX[m[1].toLowerCase()]; input.value = m[2]; }
+  }
+  closeActions();
+  render();
+});
+input.addEventListener('keydown', e=>{
+  const it = rows[sel] && rows[sel].it;
+  if(actOpen){
+    if(e.key==='ArrowDown'){ e.preventDefault(); actSel=(actSel+1)%actList.length; renderActions(); return; }
+    if(e.key==='ArrowUp'){ e.preventDefault(); actSel=(actSel-1+actList.length)%actList.length; renderActions(); return; }
+    if(e.key==='Enter'){ e.preventDefault(); const a=actList[actSel]; closeActions(); a.fn(); return; }
+    if(e.key==='Escape' || (e.key.toLowerCase()==='k' && e.metaKey)){ e.preventDefault(); closeActions(); return; }
+  }
+  if(e.key==='ArrowDown' || (e.ctrlKey && e.key==='n')){ e.preventDefault(); moveSel(1); }
+  else if(e.key==='ArrowUp' || (e.ctrlKey && e.key==='p')){ e.preventDefault(); moveSel(-1); }
+  else if(e.key==='Enter'){ e.preventDefault(); if(it) open(it, e.metaKey); }
+  else if(e.key==='Tab'){
+    e.preventDefault();
+    if(e.shiftKey){ if(scope){ scope=null; render(); } return; }
+    if(!it) return;
+    if(it.type==='scope') setScope(it.scope);
+    else if(SCOPES[it.type] && scope!==it.type) setScope(it.type);
+    else toast(it.type==='web'||it.type==='google' ? 'Web rows have no scope' : `Already narrowed to <b>${SCOPES[scope].label}</b>`);
+  }
+  else if(e.key==='Backspace' && !input.value && scope){ e.preventDefault(); scope=null; render(); }
+  else if(e.key==='Escape'){
+    e.preventDefault();
+    if(input.value){ input.value=''; render(); }
+    else if(scope){ scope=null; render(); }
+    else hidePanel();
+  }
+  else if(e.key.toLowerCase()==='k' && e.metaKey){ e.preventDefault(); openActions(); }
+});
+document.addEventListener('keydown', e=>{
+  if(e.code==='Space' && (e.ctrlKey || e.metaKey)){
+    e.preventDefault();
+    panel.classList.contains('hidden') ? showPanel() : hidePanel();
+  }
+});
+let lastMove = 0;
+list.addEventListener('mousemove', e=>{
+  const r = e.target.closest('.row'); if(!r) return;
+  const i = +r.dataset.i; if(i!==sel){ sel=i; list.querySelectorAll('.row').forEach(el=>el.classList.toggle('sel', +el.dataset.i===sel)); renderFoot(); }
+});
+list.addEventListener('click', e=>{
+  const r = e.target.closest('.row'); if(!r) return;
+  open(rows[+r.dataset.i].it, e.metaKey);
+});
+actionsEl.addEventListener('click', e=>{
+  const a = e.target.closest('.a'); if(!a) return;
+  const act = actList[+a.dataset.a]; closeActions(); act.fn();
+});
+chip.addEventListener('click', ()=>{ scope=null; render(); input.focus(); });
+panel.addEventListener('mousedown', e=>{ if(e.target!==input) setTimeout(()=>input.focus()); });
+document.addEventListener('mousedown', e=>{
+  if(e.target.closest('#panel') || e.target.closest('#note')) return;
+  panel.classList.contains('hidden') ? showPanel() : hidePanel();
+});
+$('noteX').addEventListener('click', ()=>$('note').style.display='none');
+
+/* dock */
+$('dock').innerHTML = ['finder','chrome','claude','xcode','terminal','slack','figma','notes','messages','settings'].map(k=>iconHTML(k)).join('');
+
+render();
+input.focus();
+</script>
+</body>
+</html>

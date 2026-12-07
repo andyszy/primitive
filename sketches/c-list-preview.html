@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lightspeed, direction C: list + preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --font: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --accent: #0a72f0;
+  --accent-soft: rgba(10,114,240,0.14);
+  --text: #1d1d1f;
+  --text2: rgba(29,29,31,0.62);
+  --text3: rgba(29,29,31,0.40);
+  --sep: rgba(0,0,0,0.08);
+  --panel: rgba(244,244,247,0.70);
+  --panel-edge: rgba(255,255,255,0.65);
+  --panel-line: rgba(0,0,0,0.10);
+  --pane: rgba(255,255,255,0.42);
+  --sel-inactive: rgba(0,0,0,0.08);
+  --kbd: rgba(0,0,0,0.07);
+  --pg: #ffffff;
+  --pg2: #f2f2f5;
+  --ink: rgba(0,0,0,0.16);
+  --ink2: rgba(0,0,0,0.30);
+  --wall1: #9fb7d6; --wall2: #d9c6b4; --wall3: #7d93b8;
+  --win: rgba(255,255,255,0.85);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #2f8cff;
+    --accent-soft: rgba(47,140,255,0.22);
+    --text: #f5f5f7;
+    --text2: rgba(245,245,247,0.62);
+    --text3: rgba(245,245,247,0.38);
+    --sep: rgba(255,255,255,0.08);
+    --panel: rgba(34,34,38,0.66);
+    --panel-edge: rgba(255,255,255,0.14);
+    --panel-line: rgba(0,0,0,0.5);
+    --pane: rgba(0,0,0,0.16);
+    --sel-inactive: rgba(255,255,255,0.10);
+    --kbd: rgba(255,255,255,0.10);
+    --pg: #26262a;
+    --pg2: #1d1d20;
+    --ink: rgba(255,255,255,0.14);
+    --ink2: rgba(255,255,255,0.28);
+    --wall1: #1c2a44; --wall2: #3a2b3a; --wall3: #0f1726;
+    --win: rgba(40,40,46,0.9);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font); color: var(--text); overflow: hidden;
+  -webkit-font-smoothing: antialiased; font-size: 13px;
+}
+
+/* ---------- fake desktop ---------- */
+.desktop {
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(1200px 700px at 15% 20%, var(--wall1), transparent 60%),
+    radial-gradient(900px 700px at 85% 80%, var(--wall2), transparent 60%),
+    linear-gradient(160deg, var(--wall3), var(--wall2));
+}
+.menubar {
+  position: absolute; top: 0; left: 0; right: 0; height: 26px;
+  background: rgba(255,255,255,0.18); backdrop-filter: blur(20px);
+  display: flex; align-items: center; gap: 18px; padding: 0 14px;
+  font-size: 13px; color: rgba(0,0,0,0.75);
+}
+@media (prefers-color-scheme: dark) { .menubar { color: rgba(255,255,255,0.85); background: rgba(0,0,0,0.22); } }
+.menubar b { font-weight: 600; }
+.menubar .right { margin-left: auto; display: flex; gap: 16px; }
+.fwin { position: absolute; background: var(--win); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); overflow: hidden; }
+.fwin .tl { height: 28px; border-bottom: 1px solid var(--sep); display: flex; gap: 7px; align-items: center; padding-left: 12px; }
+.fwin .tl i { width: 11px; height: 11px; border-radius: 50%; background: var(--ink2); }
+.fwin .row { height: 9px; margin: 12px 16px; border-radius: 5px; background: var(--ink); }
+
+/* ---------- panel ---------- */
+.panel {
+  position: fixed; left: 50%; top: 12vh; transform: translateX(-50%);
+  width: 960px; height: 600px; max-width: calc(100vw - 32px);
+  display: flex; flex-direction: column;
+  background: var(--panel);
+  backdrop-filter: blur(48px) saturate(190%); -webkit-backdrop-filter: blur(48px) saturate(190%);
+  border-radius: 26px;
+  box-shadow: 0 0 0 0.5px var(--panel-line), inset 0 0.5px 0 var(--panel-edge), 0 30px 90px rgba(0,0,0,0.32), 0 8px 24px rgba(0,0,0,0.12);
+  overflow: hidden;
+}
+.panel.hidden { display: none; }
+.search { height: 62px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--sep); }
+.search svg { flex: none; color: var(--text3); }
+.search input {
+  flex: 1; border: 0; outline: 0; background: transparent; color: var(--text);
+  font: 400 22px/1 var(--font); letter-spacing: -0.2px; caret-color: var(--accent);
+}
+.search input::placeholder { color: var(--text3); }
+.search .scope { font-size: 12px; color: var(--text3); }
+
+.main { flex: 1; display: flex; min-height: 0; }
+.list { width: 42%; flex: none; overflow-y: auto; padding: 6px 8px 10px; scrollbar-width: thin; }
+.preview { flex: 1; min-width: 0; border-left: 1px solid var(--sep); background: var(--pane); display: flex; flex-direction: column; min-height: 0; }
+
+.sec { display: flex; align-items: baseline; gap: 6px; padding: 12px 10px 4px; font-size: 11px; font-weight: 600; color: var(--text3); letter-spacing: 0.2px; }
+.sec .n { font-weight: 500; }
+.sec .k { margin-left: auto; font-weight: 500; opacity: 0; }
+.sec.cur .k { opacity: 1; }
+.row {
+  display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px;
+  border-radius: 10px; cursor: default; user-select: none;
+}
+.row .t { flex: 1; min-width: 0; }
+.row .t1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.row .t2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--text2); margin-top: 1px; }
+.row .meta { font-size: 11px; color: var(--text3); flex: none; }
+.row mark { background: none; color: inherit; font-weight: 650; }
+.row.sel { background: var(--accent); color: #fff; }
+.row.sel .t2, .row.sel .meta { color: rgba(255,255,255,0.78); }
+.list.inactive .row.sel { background: var(--sel-inactive); color: var(--text); }
+.list.inactive .row.sel .t2 { color: var(--text2); }
+.list.inactive .row.sel .meta { color: var(--text3); }
+.row.more { height: 28px; color: var(--text2); font-size: 12px; padding-left: 46px; }
+.row.more.sel { color: #fff; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dot.waiting { background: var(--accent); }
+.row.sel .dot.waiting { background: #fff; }
+.dot.running { background: transparent; border: 1.5px solid currentColor; opacity: 0.6; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.15; } }
+
+/* icons */
+.ic { width: 26px; height: 26px; border-radius: 7px; flex: none; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 13px; letter-spacing: -0.3px; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+.ic.sm { width: 18px; height: 18px; border-radius: 5px; font-size: 10px; }
+.ic.lg { width: 48px; height: 48px; border-radius: 12px; font-size: 22px; }
+.ic svg { display: block; }
+
+/* preview */
+.pv-head { display: flex; align-items: center; gap: 12px; padding: 18px 22px 12px; }
+.pv-head .ttl { font-size: 17px; font-weight: 600; letter-spacing: -0.2px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pv-head .sub { font-size: 12px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-body { flex: 1; overflow-y: auto; padding: 0 22px 16px; min-height: 0; scrollbar-width: thin; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: var(--sel-inactive); color: var(--text2); }
+.pill.waiting { background: var(--accent); color: #fff; }
+.pill.running { background: var(--accent-soft); color: var(--accent); }
+.pill.running .dot.running { border-color: var(--accent); opacity: 1; }
+.kv { display: grid; grid-template-columns: 92px 1fr; gap: 5px 10px; font-size: 12px; margin: 12px 0 4px; }
+.kv dt { color: var(--text3); }
+.kv dd { margin: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.urlbar { font-size: 12px; color: var(--text2); margin: 10px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.urlbar b { color: var(--text); font-weight: 500; }
+
+.grp { font-size: 11px; font-weight: 600; color: var(--text3); margin: 16px 0 4px; letter-spacing: 0.2px; }
+.sub-row { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; margin: 0 -8px; }
+.sub-row .l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub-row .d { color: var(--text3); font-size: 11px; flex: none; }
+.sub-row.sel { background: var(--accent); color: #fff; }
+.sub-row.sel .d { color: rgba(255,255,255,0.75); }
+.sub-row .glyph { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--text3); }
+.sub-row.sel .glyph { color: #fff; }
+.preview.focus .pv-body { box-shadow: inset 2px 0 0 var(--accent); }
+
+.msgs { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.msg { font-size: 12.5px; line-height: 1.45; padding: 9px 12px; border-radius: 12px; background: var(--pg); box-shadow: 0 0 0 0.5px var(--sep); max-width: 92%; }
+.msg.you { align-self: flex-end; background: var(--accent-soft); box-shadow: none; }
+.msg .who { font-size: 10.5px; font-weight: 600; color: var(--text3); margin-bottom: 2px; }
+.msg.tool { font-size: 11.5px; color: var(--text2); background: transparent; box-shadow: none; padding: 0 12px; }
+
+/* thumbnails */
+.thumb { position: relative; width: 100%; aspect-ratio: 16 / 9.4; border-radius: 10px; overflow: hidden; background: var(--pg); box-shadow: 0 0 0 0.5px var(--panel-line), 0 8px 24px rgba(0,0,0,0.14); display: flex; flex-direction: column; }
+.th-bar { height: 18px; flex: none; display: flex; align-items: center; gap: 5px; padding: 0 8px; background: var(--pg2); border-bottom: 1px solid var(--sep); font-size: 9px; color: var(--text3); }
+.th-bar i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink2); flex: none; }
+.th-bar .addr { margin-left: 10px; flex: 1; height: 12px; border-radius: 6px; background: var(--pg); display: flex; align-items: center; padding: 0 7px; font-size: 8.5px; color: var(--text2); white-space: nowrap; overflow: hidden; }
+.th-tabs { height: 16px; display: flex; gap: 2px; padding: 3px 8px 0 60px; background: var(--pg2); }
+.th-tabs span { flex: 0 1 90px; border-radius: 5px 5px 0 0; background: var(--ink); }
+.th-tabs span.on { background: var(--pg); }
+.th-in { flex: 1; position: relative; display: flex; min-height: 0; }
+.ln { display: block; height: 5px; border-radius: 3px; background: var(--ink); margin: 0 0 6px; }
+.col { padding: 10px; display: flex; flex-direction: column; }
+.term { background: #1a1b1e; color: #c9ccd1; font-size: 9.5px; line-height: 1.55; padding: 10px 12px; flex: 1; white-space: pre; overflow: hidden; }
+.term .ok { color: #8fd18f; } .term .bad { color: #f08c8c; } .term .dim { color: #7c8088; }
+
+/* footer */
+.foot { height: 34px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--sep); font-size: 11.5px; color: var(--text2); }
+.foot span { display: inline-flex; align-items: center; gap: 5px; }
+kbd { font: 500 10.5px var(--font); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; background: var(--kbd); display: inline-grid; place-items: center; color: var(--text); }
+.foot .count { margin-left: auto; color: var(--text3); }
+
+.toast {
+  position: absolute; left: 50%; bottom: 48px; transform: translate(-50%, 8px);
+  background: rgba(20,20,22,0.88); color: #fff; padding: 9px 14px; border-radius: 12px; font-size: 12.5px;
+  max-width: 80%; opacity: 0; transition: opacity 0.12s, transform 0.12s; pointer-events: none;
+  display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.toast b { font-weight: 600; }
+
+.summon { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); color: #fff; font-size: 14px; line-height: 1.5; text-align: center; display: none; background: rgba(20,20,22,0.82); backdrop-filter: blur(20px); padding: 14px 20px; border-radius: 16px; }
+.summon.on { display: block; }
+
+.note {
+  position: fixed; left: 12px; bottom: 16px; width: 222px; padding: 12px 14px;
+  background: var(--panel); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+  border-radius: 14px; box-shadow: 0 0 0 0.5px var(--panel-line), 0 10px 30px rgba(0,0,0,0.18);
+  font-size: 11.5px; line-height: 1.45; color: var(--text2);
+}
+.note h4 { margin: 0 0 6px; font-size: 11.5px; color: var(--text); }
+.note ol { margin: 0; padding-left: 16px; }
+.note li { margin-bottom: 4px; }
+.note summary { list-style: none; cursor: pointer; }
+.note summary::-webkit-details-marker { display: none; }
+.note summary h4 { display: inline; }
+.note summary::after { content: ' (show)'; color: var(--text3); }
+.note[open] summary::after { content: ' (hide)'; }
+.note[open] summary { margin-bottom: 6px; }
+
+</style>
+</head>
+<body>
+<div class="desktop">
+  <div class="menubar"><b>Xcode</b><span>File</span><span>Edit</span><span>View</span><span>Find</span><span>Navigate</span><span>Editor</span><span>Product</span><span class="right"><span>Sun Dec 6</span><span>9:41 AM</span></span></div>
+  <div class="fwin" style="left:6%;top:9%;width:52%;height:62%"><div class="tl"><i></i><i></i><i></i></div><div class="row" style="width:40%"></div><div class="row" style="width:70%"></div><div class="row" style="width:55%"></div><div class="row" style="width:62%"></div></div>
+  <div class="fwin" style="left:44%;top:30%;width:44%;height:58%"><div class="tl"><i></i><i></i><i></i></div><div class="row" style="width:30%"></div><div class="row" style="width:80%"></div><div class="row" style="width:66%"></div></div>
+  <div class="fwin" style="left:70%;top:6%;width:24%;height:34%"><div class="tl"><i></i><i></i><i></i></div><div class="row" style="width:60%"></div><div class="row" style="width:45%"></div></div>
+</div>
+
+<div class="summon" id="summon">Lightspeed is hidden.<br>Press <b>⌘K</b>, <b>Ctrl-Space</b> or click anywhere to bring it back.<br><span style="opacity:.7;font-size:12px">(⌘Space belongs to Spotlight inside a browser tab.)</span></div>
+
+<div class="panel" id="panel">
+  <div class="search">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l4.5 4.5"/></svg>
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="Windows, tabs, Claude sessions, apps, or a URL">
+    <span class="scope" id="scope"></span>
+  </div>
+  <div class="main">
+    <div class="list" id="list"></div>
+    <div class="preview" id="preview"></div>
+  </div>
+  <div class="foot" id="foot"></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<details class="note" id="note">
+  <summary><h4>Direction C: list + preview. What it bets on</h4></summary>
+  <ol>
+    <li><b>Grouped by source, ranked by match.</b> Sections reorder so the one holding the best hit sits on top, and the selection starts there. Empty query keeps a fixed order: Open now, Chrome tabs, Claude, Apps.</li>
+    <li><b>Each section shows 4 hits.</b> The rest sit behind a "Show N more" row, so ↵ on it (or →) expands just that group.</li>
+    <li><b>The preview answers "is this the right one?"</b> before you commit: a drawn thumbnail for windows and tabs, the last few messages and status for Claude sessions.</li>
+    <li><b>→ steps into the preview</b> once the caret is at the end of the query, to reach siblings (other tabs in that Chrome window, other windows of the app, recent docs). ← or esc comes back.</li>
+    <li><b>One accent, used for two things only:</b> the selection and "waiting for you". A Claude session that needs you is the only colored dot in the list.</li>
+  </ol>
+</details>
+
+<script>
+/* ================= data ================= */
+const ICON = {
+  Xcode:      { bg: 'linear-gradient(160deg,#3fa2ff,#1561d6)', g: 'svg:hammer' },
+  Figma:      { bg: '#1e1e1e', g: 'svg:figma' },
+  Terminal:   { bg: '#2b2b2e', g: 'txt:>_' },
+  Slack:      { bg: '#4a154b', g: 'svg:hash' },
+  'Google Chrome': { bg: '#f1f3f4', g: 'svg:chrome' },
+  Claude:     { bg: '#d97757', g: 'svg:claude' },
+  Finder:     { bg: 'linear-gradient(90deg,#5fb6ff 50%,#e9f2fb 50%)', g: 'txt:' },
+  Notes:      { bg: 'linear-gradient(180deg,#f6c945 30%,#fffdf5 30%)', g: 'txt:' },
+  Preview:    { bg: 'linear-gradient(160deg,#7cc4ff,#3478f6)', g: 'svg:photo' },
+  Linear:     { bg: '#5e6ad2', g: 'svg:linear' },
+  Spotify:    { bg: '#1db954', g: 'svg:waves' },
+  'System Settings': { bg: '#8e8e93', g: 'svg:gear' },
+  'Activity Monitor': { bg: '#2b2b2e', g: 'svg:pulse' },
+  Calendar:   { bg: '#ffffff', g: 'cal' },
+  Mail:       { bg: 'linear-gradient(160deg,#5ac8fa,#1d7af2)', g: 'svg:mail' },
+  Safari:     { bg: 'linear-gradient(160deg,#5ac8fa,#1d7af2)', g: 'svg:compass' },
+  Pages:      { bg: '#f69a2d', g: 'svg:pen' },
+  Keynote:    { bg: '#2e8ef0', g: 'svg:podium' },
+  Instruments:{ bg: '#3a3a3c', g: 'svg:pulse' },
+  'Simulator':{ bg: '#3a3a3c', g: 'svg:phone' },
+};
+const SITE = {
+  github: { bg: '#24292f', g: 'svg:gh' },
+  linear: { bg: '#5e6ad2', g: 'svg:linear' },
+  gdoc:   { bg: '#2f7cf6', g: 'svg:doc' },
+  hn:     { bg: '#ff6600', g: 'txt:Y' },
+  youtube:{ bg: '#e62117', g: 'svg:play' },
+  gmail:  { bg: '#ffffff', g: 'txt:M', fg: '#d93025' },
+  cal:    { bg: '#1a73e8', g: 'txt:6' },
+  apple:  { bg: '#1d1d1f', g: 'svg:doc' },
+  so:     { bg: '#f48024', g: 'txt:S' },
+  vercel: { bg: '#000000', g: 'svg:tri' },
+};
+
+// minutes ago
+const windows = [
+  { app: 'Xcode', title: 'PanelController.swift', ctx: 'Lightspeed', ago: 0, thumb: 'code' },
+  { app: 'Xcode', title: 'FuzzyRankerTests.swift', ctx: 'Lightspeed', ago: 22, thumb: 'code' },
+  { app: 'Figma', title: 'Panel explorations', ctx: 'Lightspeed / Design', ago: 6, thumb: 'design' },
+  { app: 'Terminal', title: 'lightspeed: zsh', ctx: '~/code/lightspeed', ago: 3, thumb: 'term',
+    term: ['<span class="dim">~/code/lightspeed</span> $ swift build -c release', 'Compiling Lightspeed PanelController.swift', 'Compiling Lightspeed FuzzyRanker.swift', 'Compiling Lightspeed ChromeTabIndexer.swift', '<span class="ok">Build complete!</span> (14.2s)', '<span class="dim">~/code/lightspeed</span> $ ./bench --queries 5000', 'rank p50 0.21 ms  p99 0.88 ms', '<span class="dim">~/code/lightspeed</span> $ █'] },
+  { app: 'Terminal', title: 'api-server: npm test', ctx: '~/code/api-server', ago: 15, thumb: 'term',
+    term: ['<span class="dim">~/code/api-server</span> $ npm test -- auth', ' PASS  src/auth/session.spec.ts', ' <span class="bad">FAIL</span>  src/auth/refresh.spec.ts', '  ● refreshes an expired token', '    Expected status 200, received 401', '    at refresh.spec.ts:48:31', 'Tests: <span class="bad">1 failed</span>, 23 passed, 24 total', '<span class="dim">~/code/api-server</span> $ █'] },
+  { app: 'Slack', title: '#launcher-dev', ctx: 'Lightspeed workspace', ago: 9, thumb: 'chat' },
+  { app: 'Slack', title: 'DM with Priya Raman', ctx: 'Lightspeed workspace', ago: 51, thumb: 'chat' },
+  { app: 'Finder', title: 'Downloads', ctx: '~/Downloads', ago: 34, thumb: 'finder' },
+  { app: 'Preview', title: 'Q4 contractor invoice.pdf', ctx: '~/Downloads', ago: 70, thumb: 'pdf' },
+  { app: 'Notes', title: 'Launcher ideas', ctx: 'iCloud', ago: 130, thumb: 'notes' },
+  { app: 'Claude', title: 'Claude', ctx: 'Lightspeed launcher design', ago: 2, thumb: 'claude' },
+];
+
+const chromeWins = { 1: 'Work', 2: 'Reading', 3: 'Debugging' };
+const tabs = [
+  { w: 1, site: 'github', title: 'Add Chrome tab indexer via AppleScript bridge #214', url: 'github.com/lightspeed-app/lightspeed/pull/214', ago: 1 },
+  { w: 1, site: 'github', title: 'Issues · lightspeed-app/lightspeed', url: 'github.com/lightspeed-app/lightspeed/issues', ago: 41 },
+  { w: 1, site: 'linear', title: 'LS-88 Claude session status is stale after sleep', url: 'linear.app/lightspeed/issue/LS-88', ago: 8 },
+  { w: 1, site: 'linear', title: 'Launcher v0.4 · Cycle 12', url: 'linear.app/lightspeed/cycle/12', ago: 95 },
+  { w: 1, site: 'gdoc', title: 'Lightspeed interaction spec v3', url: 'docs.google.com/document/d/1Lq9…/edit', ago: 12 },
+  { w: 1, site: 'gdoc', title: 'Ranking signals: what counts as "recent"', url: 'docs.google.com/document/d/7Hc2…/edit', ago: 180 },
+  { w: 2, site: 'hn', title: 'Hacker News', url: 'news.ycombinator.com', ago: 27 },
+  { w: 2, site: 'hn', title: 'Show HN: A launcher that indexes every browser tab', url: 'news.ycombinator.com/item?id=46120931', ago: 26 },
+  { w: 2, site: 'youtube', title: "WWDC26: What's new in AppKit", url: 'youtube.com/watch?v=k3pXo8', ago: 300 },
+  { w: 2, site: 'gmail', title: 'Inbox (3) · andy@lightspeed.app', url: 'mail.google.com/mail/u/0/#inbox', ago: 18 },
+  { w: 2, site: 'cal', title: 'Google Calendar · Week of Dec 6', url: 'calendar.google.com/calendar/r/week', ago: 60 },
+  { w: 3, site: 'apple', title: 'NSPanel | Apple Developer Documentation', url: 'developer.apple.com/documentation/appkit/nspanel', ago: 5 },
+  { w: 3, site: 'so', title: 'CGWindowListCopyWindowInfo returns empty window titles', url: 'stackoverflow.com/questions/56221948', ago: 7 },
+  { w: 3, site: 'vercel', title: 'lightspeed-site · Deployments', url: 'vercel.com/lightspeed/lightspeed-site/deployments', ago: 240 },
+];
+
+const sessions = [
+  { title: 'Lightspeed launcher design', kind: 'Code', project: '~/code/lightspeed', status: 'running', ago: 2, model: 'Opus',
+    msgs: [['you', 'Try a two-pane layout: grouped list on the left, big preview on the right.'], ['claude', 'Sketching it now. I’ll keep the list at 42% so titles don’t truncate.'], ['tool', 'Editing sketches/c-list-preview.html']] },
+  { title: 'Fix flaky auth test', kind: 'Code', project: '~/code/api-server', status: 'waiting', ago: 14, model: 'Sonnet',
+    msgs: [['claude', 'The refresh test fails when the clock crosses a second boundary. The token’s exp is truncated, the check isn’t.'], ['claude', 'I can freeze time in the test, or round exp in the issuer. Which do you want?']] },
+  { title: 'Accessibility audit of the settings window', kind: 'Code', project: '~/code/lightspeed', status: 'waiting', ago: 40, model: 'Opus',
+    msgs: [['claude', 'Found 6 controls without labels and one focus trap in the hotkey recorder.'], ['claude', 'Ready to apply the fixes. Should I also add VoiceOver hints?']] },
+  { title: 'Chrome tab indexer via AppleScript', kind: 'Code', project: '~/code/lightspeed/indexers', status: 'idle', ago: 65, model: 'Opus',
+    msgs: [['you', 'Can we get tab titles without the Accessibility API?'], ['claude', 'Yes. Chrome’s AppleScript dictionary exposes windows → tabs → title/URL. 300 tabs read in ~40 ms.'], ['tool', 'Opened PR #214']] },
+  { title: 'Draft release notes for 0.4', kind: 'Chat', project: null, status: 'idle', ago: 190, model: 'Sonnet',
+    msgs: [['you', 'Write release notes for 0.4. Lead with Claude sessions in search.'], ['claude', 'Here’s a draft with three sections: new, faster, fixed.']] },
+  { title: 'Migrate Postgres 15 → 16', kind: 'Code', project: '~/code/api-server', status: 'idle', ago: 1500, model: 'Opus',
+    msgs: [['claude', 'Dump and restore finished on staging. Two extensions need upgrading before prod.']] },
+  { title: 'Explain CGWindowList permissions', kind: 'Chat', project: null, status: 'idle', ago: 2900, model: 'Sonnet',
+    msgs: [['you', 'Why are window titles empty for other apps?'], ['claude', 'Since macOS 10.15, titles need Screen Recording permission. Bounds and owner name don’t.']] },
+  { title: 'Weekend trip packing list', kind: 'Chat', project: null, status: 'idle', ago: 7200, model: 'Sonnet',
+    msgs: [['you', 'Two nights in Point Reyes, probably rain.'], ['claude', 'Layers, a real rain shell, and dry socks in a zip bag.']] },
+];
+
+const apps = [
+  { name: 'Xcode', running: true, ago: 0, recents: ['Lightspeed.xcodeproj', 'LightspeedHelper.xcodeproj', 'Playground.playground'] },
+  { name: 'Claude', running: true, ago: 2, recents: [] },
+  { name: 'Terminal', running: true, ago: 3, recents: [] },
+  { name: 'Figma', running: true, ago: 6, recents: ['Lightspeed / Panel explorations', 'Lightspeed / Icon', 'Settings window'] },
+  { name: 'Slack', running: true, ago: 9, recents: [] },
+  { name: 'Google Chrome', running: true, ago: 1, recents: [] },
+  { name: 'Finder', running: true, ago: 34, recents: [] },
+  { name: 'Preview', running: true, ago: 70, recents: ['Q4 contractor invoice.pdf', 'panel-redlines.png', 'lease-renewal.pdf'] },
+  { name: 'Notes', running: true, ago: 130, recents: ['Launcher ideas', 'Groceries', 'Hotkeys to try'] },
+  { name: 'Linear', running: false, ago: 600, recents: [] },
+  { name: 'Spotify', running: false, ago: 900, recents: [] },
+  { name: 'Calendar', running: false, ago: 1400, recents: [] },
+  { name: 'Mail', running: false, ago: 2000, recents: [] },
+  { name: 'Simulator', running: false, ago: 2600, recents: [] },
+  { name: 'Instruments', running: false, ago: 4000, recents: ['Time Profiler — Lightspeed.trace'] },
+  { name: 'Safari', running: false, ago: 9000, recents: [] },
+  { name: 'System Settings', running: false, ago: 12000, recents: [] },
+  { name: 'Activity Monitor', running: false, ago: 20000, recents: [] },
+  { name: 'Pages', running: false, ago: 40000, recents: ['Offsite agenda.pages'] },
+  { name: 'Keynote', running: false, ago: 60000, recents: ['Lightspeed pitch.key'] },
+];
+
+let ITEMS = [];
+windows.forEach((w, i) => ITEMS.push({ id: 'w' + i, type: 'window', section: 'open', title: w.title, sub: w.app + ' · ' + w.ctx, hay: w.app + ' ' + w.ctx, ago: w.ago, d: w }));
+tabs.forEach((t, i) => ITEMS.push({ id: 't' + i, type: 'tab', section: 'tabs', title: t.title, sub: t.url, hay: t.url + ' ' + t.site, ago: t.ago, d: t }));
+sessions.forEach((s, i) => ITEMS.push({ id: 'c' + i, type: 'claude', section: 'claude', title: s.title, sub: (s.project || 'Chat') + ' · ' + s.kind, hay: (s.project || '') + ' claude ' + s.kind + ' ' + ({ waiting: 'waiting for you needs you', running: 'running', idle: 'idle' })[s.status], ago: s.ago, d: s }));
+apps.forEach((a, i) => ITEMS.push({ id: 'a' + i, type: 'app', section: 'apps', title: a.name, sub: a.running ? 'Running' : 'Application', hay: 'app', ago: a.ago, d: a }));
+
+const SECTIONS = { go: 'Go to', open: 'Open now', tabs: 'Chrome tabs', claude: 'Claude sessions', apps: 'Apps', web: 'Web' };
+const DEFAULT_ORDER = ['open', 'tabs', 'claude', 'apps'];
+const LIMIT = 4;
+
+/* ================= helpers ================= */
+const $ = s => document.getElementById(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function ago(m) {
+  if (m < 1) return 'now';
+  if (m < 60) return m + ' min ago';
+  if (m < 60 * 24) return Math.round(m / 60) + ' hr ago';
+  if (m < 60 * 48) return 'Yesterday';
+  return Math.round(m / 1440) + ' days ago';
+}
+function rng(seed) { let h = 0; for (const c of seed) h = (h * 31 + c.charCodeAt(0)) | 0; return () => { h = (h * 1103515245 + 12345) | 0; return ((h >>> 8) & 0xffff) / 0xffff; }; }
+
+const SVG = {
+  hammer: '<svg width="15" height="15" viewBox="0 0 16 16" fill="#fff"><path d="M9.5 1.5l5 5-1.6 1.6-1.3-1.3L4 14.4 1.6 12 9.2 4.4 7.9 3.1z"/></svg>',
+  figma: '<svg width="11" height="16" viewBox="0 0 12 18"><circle cx="9" cy="9" r="3" fill="#1abcfe"/><path d="M3 18a3 3 0 0 0 3-3v-3H3a3 3 0 0 0 0 6z" fill="#0acf83"/><path d="M0 9a3 3 0 0 0 3 3h3V6H3a3 3 0 0 0-3 3z" fill="#a259ff"/><path d="M0 3a3 3 0 0 0 3 3h3V0H3a3 3 0 0 0-3 3z" fill="#f24e1e"/><path d="M6 0v6h3a3 3 0 0 0 0-6z" fill="#ff7262"/></svg>',
+  hash: '<svg width="14" height="14" viewBox="0 0 16 16" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M6 2L4.5 14M11.5 2L10 14M2.5 5.5h11M2 10.5h11"/></svg>',
+  chrome: '<svg width="17" height="17" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#db4437"/><path d="M10 10L2.2 14.5A9 9 0 0 0 10 19z" fill="#0f9d58"/><path d="M10 10L2.2 14.5 1 10a9 9 0 0 1 1.2-4.5z" fill="#0f9d58"/><path d="M10 10h9a9 9 0 0 1-9 9z" fill="#ffcd40"/><circle cx="10" cy="10" r="4.2" fill="#fff"/><circle cx="10" cy="10" r="3.2" fill="#4285f4"/></svg>',
+  claude: '<svg width="16" height="16" viewBox="0 0 16 16" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M8 1.8v12.4M1.8 8h12.4M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8"/></svg>',
+  photo: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2.5 11l3.5-3.5 3 3 2-2 2.5 2.5"/></svg>',
+  linear: '<svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M1.5 9.5l5 5A7 7 0 0 1 1.5 9.5zM1.3 7.2l7.5 7.5c.6 0 1.2-.2 1.8-.4L1.7 5.4c-.2.6-.4 1.2-.4 1.8zM2.4 4.2l9.4 9.4c.4-.3.9-.7 1.2-1.1L3.5 3c-.4.3-.8.8-1.1 1.2zM4.6 2.1A7 7 0 1 1 13.9 11.4z"/></svg>',
+  waves: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M3 6c3.5-1.2 7-1 10 .7M3.6 8.6c3-1 5.8-.8 8.4.6M4.2 11c2.4-.7 4.6-.6 6.6.5"/></svg>',
+  gear: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.6"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>',
+  pulse: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#5ee07a" stroke-width="1.6" stroke-linejoin="round"><path d="M1.5 8.5h3l1.5-4 3 8 1.8-5.5 1 1.5h2.7"/></svg>',
+  mail: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 9l5.5-4.5"/></svg>',
+  compass: '<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M10.8 5.2L9 9 5.2 10.8 7 7z" fill="#fff"/></svg>',
+  pen: '<svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M11 2l3 3-8 8H3v-3z"/></svg>',
+  podium: '<svg width="15" height="15" viewBox="0 0 16 16" fill="#fff"><rect x="3" y="3" width="10" height="6" rx="1"/><path d="M7.2 9h1.6v4H11v1.2H5V13h2.2z"/></svg>',
+  phone: '<svg width="12" height="16" viewBox="0 0 12 16" fill="none" stroke="#fff" stroke-width="1.5"><rect x="1.5" y="1" width="9" height="14" rx="2"/></svg>',
+  gh: '<svg width="15" height="15" viewBox="0 0 16 16" fill="#fff"><path d="M8 1a7 7 0 0 0-2.2 13.6c.35.07.48-.15.48-.34v-1.2c-1.95.42-2.36-.94-2.36-.94-.32-.81-.78-1.03-.78-1.03-.64-.44.05-.43.05-.43.7.05 1.07.72 1.07.72.63 1.07 1.64.76 2.04.58.06-.45.24-.76.44-.94-1.55-.18-3.19-.78-3.19-3.46 0-.76.27-1.39.72-1.88-.07-.18-.31-.89.07-1.85 0 0 .59-.19 1.92.72a6.7 6.7 0 0 1 3.5 0c1.33-.91 1.92-.72 1.92-.72.38.96.14 1.67.07 1.85.45.49.72 1.12.72 1.88 0 2.69-1.64 3.28-3.2 3.45.25.22.48.65.48 1.31v1.94c0 .19.13.41.48.34A7 7 0 0 0 8 1z"/></svg>',
+  doc: '<svg width="13" height="15" viewBox="0 0 13 16" fill="none" stroke="#fff" stroke-width="1.4"><path d="M2 1.5h6l3.5 3.5v9.5H2z"/><path d="M4.5 8h4.5M4.5 10.5h4.5"/></svg>',
+  play: '<svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M5 3.5l8 4.5-8 4.5z"/></svg>',
+  tri: '<svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M8 2l7 12H1z"/></svg>',
+  globe: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.4"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c2 2 2 10.4 0 12.4M8 1.8c-2 2-2 10.4 0 12.4"/></svg>',
+  search: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>',
+  more: '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.5" cy="8" r="1.4"/></svg>',
+  arrow: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>',
+  plus: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>',
+  folder: '<svg width="14" height="12" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 2.5h4l1.5 1.5h7.5v7.5h-13z"/></svg>',
+  file: '<svg width="11" height="13" viewBox="0 0 12 15" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 1.5h6l3 3v9h-9z"/></svg>',
+  win: '<svg width="14" height="12" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="1.5" width="13" height="10" rx="2"/><path d="M1.5 4.5h13"/></svg>',
+  copy: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>',
+  x: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+};
+function glyph(spec, size) {
+  const cls = 'ic' + (size ? ' ' + size : '');
+  const fg = spec.fg ? `color:${spec.fg};` : '';
+  if (spec.g === 'cal') return `<span class="${cls}" style="background:#fff;color:#e5352b;flex-direction:column;gap:0;line-height:1;font-size:${size === 'lg' ? 20 : size === 'sm' ? 9 : 12}px">6</span>`;
+  let inner = '';
+  if (spec.g.startsWith('svg:')) inner = SVG[spec.g.slice(4)] || '';
+  else inner = esc(spec.g.slice(4));
+  return `<span class="${cls}" style="background:${spec.bg};${fg}">${inner}</span>`;
+}
+function iconFor(item, size) {
+  switch (item.type) {
+    case 'window': return glyph(ICON[item.d.app], size);
+    case 'tab': return glyph(SITE[item.d.site], size);
+    case 'claude': return glyph(ICON.Claude, size);
+    case 'app': return glyph(ICON[item.d.name] || { bg: '#888', g: 'txt:' + item.d.name[0] }, size);
+    case 'url': return glyph({ bg: 'var(--accent)', g: 'svg:globe' }, size);
+    case 'google': return glyph({ bg: '#8e8e93', g: 'svg:search' }, size);
+  }
+}
+
+/* ================= matching ================= */
+const isWordStart = (s, k) => k === 0 || /[^a-z0-9]/i.test(s[k - 1]) || (/[A-Z]/.test(s[k]) && /[a-z]/.test(s[k - 1]));
+function matchField(q, s) {
+  const t = s.toLowerCase();
+  const i = t.indexOf(q);
+  if (i >= 0) {
+    // prefer an occurrence at a word start
+    let j = i, k = i;
+    while (k >= 0) { if (isWordStart(s, k)) { j = k; break; } k = t.indexOf(q, k + 1); }
+    const ws = isWordStart(s, j);
+    const sc = 40 + q.length * 6 + (j === 0 ? 30 : ws ? 18 : 0) - Math.min(j, 30) * 0.4;
+    return { sc, idx: Array.from({ length: q.length }, (_, n) => j + n) };
+  }
+  // subsequence via a small DP: each query char lands on a word start (+10),
+  // right after the previous hit (+7), or somewhere random (-4).
+  // Acronyms like "lld" (Lightspeed launcher design) score well; scattered hits don't.
+  const n = t.length, m = q.length, NEG = -1e9;
+  let prev = new Array(n).fill(NEG); const back = [];
+  for (let k = 0; k < n; k++) if (t[k] === q[0]) prev[k] = isWordStart(s, k) ? 10 : -4;
+  for (let qi = 1; qi < m; qi++) {
+    const cur = new Array(n).fill(NEG), bk = new Array(n).fill(-1);
+    let best = NEG, bestK = -1;
+    for (let k = 0; k < n; k++) {
+      if (k > 0 && prev[k - 1] > best) { best = prev[k - 1]; bestK = k - 1; }
+      if (t[k] !== q[qi] || bestK < 0) continue;
+      const cons = prev[k - 1] > NEG ? prev[k - 1] + 7 : NEG;
+      const jump = best + (isWordStart(s, k) ? 10 : -4);
+      if (cons >= jump) { cur[k] = cons; bk[k] = k - 1; } else { cur[k] = jump; bk[k] = bestK; }
+    }
+    back.push(bk); prev = cur;
+  }
+  let end = -1, sc = NEG;
+  prev.forEach((v, k) => { if (v > sc) { sc = v; end = k; } });
+  if (end < 0 || sc < m * 6) return null;
+  const idx = [end];
+  for (let qi = m - 2; qi >= 0; qi--) idx.unshift(back[qi][idx[0]]);
+  return { sc, idx };
+}
+function matchItem(item, tokens) {
+  let total = 0; const idx = new Set();
+  for (const tok of tokens) {
+    const a = matchField(tok, item.title);
+    const b = matchField(tok, item.sub + ' ' + item.hay);
+    if (a && (!b || a.sc >= b.sc * 0.7)) { total += a.sc; a.idx.forEach(n => idx.add(n)); }
+    else if (b) total += b.sc * 0.65;
+    else return null;
+  }
+  // recency and liveness nudges, small next to the match score
+  total += 14 * Math.exp(-item.ago / 90);
+  if (item.type === 'window') total += 4;
+  if (item.type === 'app' && item.d.running) total += 5;
+  if (item.type === 'claude' && item.d.status === 'waiting') total += 4;
+  return { score: total, idx };
+}
+
+const TLDS = 'com org net io dev app ai co edu gov us uk de fr jp ca au me so sh xyz news tv fm gg ly to info biz page site cloud tech design studio'.split(' ');
+function asURL(q) {
+  const s = q.trim();
+  if (!s || /\s/.test(s)) return null;
+  if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(s)) return s;
+  if (/^localhost(:\d+)?([\/?#].*)?$/i.test(s)) return 'http://' + s;
+  if (/^(\d{1,3}\.){3}\d{1,3}(:\d+)?([\/?#].*)?$/.test(s)) return 'http://' + s;
+  const m = s.match(/^(?:www\.)?([a-z0-9-]+\.)+([a-z]{2,})(:\d+)?([\/?#].*)?$/i);
+  if (m && TLDS.includes(m[2].toLowerCase())) return 'https://' + s;
+  return null;
+}
+
+/* ================= state ================= */
+let query = '';
+let groups = [];       // [{key, items:[{item, idx}], total}]
+let rows = [];         // flattened [{kind, item?, key, idx?}]
+let sel = 0;
+let expanded = new Set();
+let focus = 'list';    // 'list' | 'preview'
+let subSel = 0;
+let subs = [];
+
+function compute() {
+  const q = query.trim();
+  const out = [];
+  if (!q) {
+    const by = { open: [], tabs: [], claude: [], apps: [] };
+    ITEMS.forEach(it => by[it.section].push({ item: it, idx: new Set(), score: 0 }));
+    by.open.sort((a, b) => a.item.ago - b.item.ago);
+    by.tabs.sort((a, b) => a.item.ago - b.item.ago);
+    const rank = { waiting: 0, running: 1, idle: 2 };
+    by.claude.sort((a, b) => rank[a.item.d.status] - rank[b.item.d.status] || a.item.ago - b.item.ago);
+    by.apps = by.apps.filter(x => x.item.d.running).sort((a, b) => a.item.ago - b.item.ago);
+    DEFAULT_ORDER.forEach(k => out.push({ key: k, items: by[k] }));
+  } else {
+    const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const by = {};
+    for (const it of ITEMS) {
+      const m = matchItem(it, tokens);
+      if (!m) continue;
+      (by[it.section] = by[it.section] || []).push({ item: it, idx: m.idx, score: m.score });
+    }
+    const keys = Object.keys(by);
+    keys.forEach(k => by[k].sort((a, b) => b.score - a.score));
+    keys.sort((a, b) => by[b][0].score - by[a][0].score);
+    const url = asURL(q);
+    if (url) out.push({ key: 'go', items: [{ item: { id: 'url', type: 'url', title: 'Open ' + q, sub: url, url, ago: 0 }, idx: new Set() }] });
+    keys.forEach(k => out.push({ key: k, items: by[k] }));
+    out.push({ key: 'web', items: [{ item: { id: 'google', type: 'google', title: `Search Google for “${q}”`, sub: 'google.com', q, ago: 0 }, idx: new Set() }] });
+  }
+  groups = out;
+  flatten();
+}
+function flatten() {
+  rows = [];
+  for (const g of groups) {
+    const showAll = expanded.has(g.key) || g.items.length <= LIMIT + 1;
+    const shown = showAll ? g.items : g.items.slice(0, LIMIT);
+    shown.forEach(x => rows.push({ kind: 'item', key: g.key, item: x.item, idx: x.idx }));
+    if (!showAll) rows.push({ kind: 'more', key: g.key, hidden: g.items.length - LIMIT });
+  }
+}
+
+/* ================= render: list ================= */
+function hl(text, idx) {
+  if (!idx || !idx.size) return esc(text);
+  let out = '', open = false;
+  for (let i = 0; i < text.length; i++) {
+    const on = idx.has(i);
+    if (on && !open) { out += '<mark>'; open = true; }
+    if (!on && open) { out += '</mark>'; open = false; }
+    out += esc(text[i]);
+  }
+  return out + (open ? '</mark>' : '');
+}
+function rowMeta(it) {
+  if (it.type === 'claude') return it.d.status === 'idle' ? ago(it.ago) : `<span style="display:inline-flex;align-items:center;gap:6px">${it.d.status === 'waiting' ? 'Needs you' : 'Running'}<span class="dot ${it.d.status}"></span></span>`;
+  if (it.type === 'tab') return 'W' + it.d.w;
+  if (it.type === 'app') return it.d.running ? '<span class="dot" style="background:currentColor;opacity:.5;width:5px;height:5px"></span>' : '';
+  if (it.type === 'url' || it.type === 'google') return '↵';
+  return '';
+}
+function renderList() {
+  const list = $('list');
+  const curKey = rows[sel] && rows[sel].key;
+  let html = '', lastKey = null;
+  rows.forEach((r, i) => {
+    if (r.key !== lastKey) {
+      const g = groups.find(g => g.key === r.key);
+      const n = g.items.length;
+      const showCount = r.key !== 'web' && r.key !== 'go';
+      html += `<div class="sec${r.key === curKey ? ' cur' : ''}">${SECTIONS[r.key]}${showCount ? `<span class="n">${n}</span>` : ''}<span class="k">⇥ next</span></div>`;
+      lastKey = r.key;
+    }
+    const s = i === sel ? ' sel' : '';
+    if (r.kind === 'more') {
+      html += `<div class="row more${s}" data-i="${i}">Show ${r.hidden} more</div>`;
+    } else {
+      const it = r.item;
+      html += `<div class="row${s}" data-i="${i}">${iconFor(it)}<div class="t"><div class="t1">${hl(it.title, r.idx)}</div><div class="t2">${esc(it.sub)}</div></div><div class="meta">${rowMeta(it)}</div></div>`;
+    }
+  });
+  if (!rows.length) html = '<div style="padding:20px;color:var(--text3)">Nothing yet.</div>';
+  list.innerHTML = html;
+  list.classList.toggle('inactive', focus === 'preview');
+  const el = list.querySelector('.row.sel');
+  if (el) {
+    // keep the section header visible when selecting a section's first row
+    const prev = el.previousElementSibling;
+    (prev && prev.classList.contains('sec') ? prev : el).scrollIntoView({ block: 'nearest' });
+    el.scrollIntoView({ block: 'nearest' });
+  }
+  const total = groups.reduce((n, g) => n + (g.key === 'web' || g.key === 'go' ? 0 : g.items.length), 0);
+  $('scope').textContent = query.trim() ? `${total} match${total === 1 ? '' : 'es'}` : '';
+}
+
+/* ================= thumbnails ================= */
+const L = (w, c, h) => `<i class="ln" style="width:${w}%;${c ? 'background:' + c + ';' : ''}${h ? 'height:' + h + 'px;' : ''}"></i>`;
+function lines(r, n, min, max, color) { let s = ''; for (let i = 0; i < n; i++) s += L(Math.round(min + r() * (max - min)), color); return s; }
+function winFrame(title, inner) { return `<div class="thumb"><div class="th-bar"><i></i><i></i><i></i><span style="margin-left:auto;margin-right:auto">${esc(title)}</span></div><div class="th-in">${inner}</div></div>`; }
+function thumbWindow(it) {
+  const d = it.d, r = rng(it.id);
+  const T = d.app + ' — ' + d.title;
+  switch (d.thumb) {
+    case 'code': {
+      const tok = ['#c678dd', '#61afef', '#98c379', '#e5c07b', 'var(--ink2)'];
+      let code = '';
+      for (let i = 0; i < 15; i++) {
+        const ind = [0, 0, 6, 6, 12, 12, 6][Math.floor(r() * 7)];
+        code += `<div style="display:flex;gap:4px;margin:0 0 5px ${ind}%">${L(8 + r() * 10, tok[Math.floor(r() * 5)])}${L(10 + r() * 30, tok[Math.floor(r() * 5)])}${r() > 0.5 ? L(6 + r() * 14, 'var(--ink)') : ''}</div>`;
+      }
+      return winFrame(T, `<div class="col" style="width:22%;background:var(--pg2);border-right:1px solid var(--sep)">${lines(r, 11, 40, 85)}</div><div class="col" style="flex:1;padding-left:14px">${code.replace(/class="ln"/g, 'class="ln" ').replace(/margin:0 0 6px/g, 'margin:0')}</div>`);
+    }
+    case 'design': {
+      return winFrame(T, `<div class="col" style="width:16%;background:var(--pg2)">${lines(r, 8, 40, 90)}</div><div style="flex:1;background:var(--pg2);position:relative;filter:brightness(0.97)">
+        <div style="position:absolute;left:8%;top:14%;width:38%;height:62%;background:var(--pg);border-radius:6px;box-shadow:0 0 0 1.5px var(--accent);padding:8px">${L(70, 'var(--ink2)', 7)}${lines(r, 6, 40, 95)}</div>
+        <div style="position:absolute;left:52%;top:14%;width:40%;height:30%;background:var(--pg);border-radius:6px;padding:8px">${lines(r, 3, 40, 90)}</div>
+        <div style="position:absolute;left:52%;top:50%;width:40%;height:26%;background:var(--pg);border-radius:6px;padding:8px">${lines(r, 2, 40, 90)}</div></div><div class="col" style="width:18%;background:var(--pg2)">${lines(r, 9, 30, 90)}</div>`);
+    }
+    case 'term':
+      return winFrame(T, `<div class="term">${d.term.join('\n')}</div>`);
+    case 'chat': {
+      let msgs = '';
+      for (let i = 0; i < 5; i++) msgs += `<div style="display:flex;gap:7px;margin-bottom:9px"><span style="width:16px;height:16px;border-radius:5px;flex:none;background:hsl(${Math.floor(r() * 360)},35%,60%)"></span><div style="flex:1">${L(18, 'var(--ink2)')}${L(50 + r() * 45)}${r() > 0.5 ? L(30 + r() * 40) : ''}</div></div>`;
+      return winFrame(T, `<div class="col" style="width:24%;background:#3f0e40">${lines(r, 10, 40, 85, 'rgba(255,255,255,0.22)')}</div><div class="col" style="flex:1">${msgs}</div>`);
+    }
+    case 'finder': {
+      let grid = '';
+      for (let i = 0; i < 12; i++) grid += `<div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="width:26px;height:30px;border-radius:4px;background:${['var(--ink2)', '#7fb3f5', '#f2b36d', 'var(--ink)'][i % 4]}"></span>${L(60)}</div>`;
+      return winFrame(T, `<div class="col" style="width:22%;background:var(--pg2)">${lines(r, 9, 40, 80)}</div><div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:14px">${grid}</div>`);
+    }
+    case 'pdf':
+      return winFrame(T, `<div style="flex:1;background:var(--pg2);display:flex;justify-content:center;padding-top:10px"><div style="width:52%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15);padding:12px">${L(40, '#bbb', 8)}${L(25, '#ddd')}<div style="height:8px"></div>${[0, 1, 2, 3, 4].map(() => `<div style="display:flex;gap:6px">${L(55, '#e3e3e3')}${L(20, '#e3e3e3')}</div>`).join('')}<div style="height:6px"></div>${L(30, '#bbb')}</div></div>`);
+    case 'notes':
+      return winFrame(T, `<div class="col" style="width:30%;background:var(--pg2)">${L(80, '#e8b923')}${lines(r, 8, 40, 85)}</div><div class="col" style="flex:1;padding:14px">${L(45, 'var(--ink2)', 8)}${lines(r, 9, 30, 90)}</div>`);
+    case 'claude':
+      return winFrame(T, `<div class="col" style="width:22%;background:var(--pg2)">${lines(r, 10, 40, 85)}</div><div class="col" style="flex:1;padding:14px 12%">${L(60, 'var(--accent-soft)', 14)}<div style="height:4px"></div>${lines(r, 5, 50, 100)}${L(40, 'var(--accent-soft)', 14)}<div style="height:4px"></div>${lines(r, 3, 50, 100)}<div style="margin-top:auto;height:18px;border-radius:9px;background:var(--pg2)"></div></div>`);
+  }
+  return winFrame(T, '');
+}
+function browserFrame(url, active, n, inner) {
+  let tabsHtml = ''; for (let i = 0; i < Math.min(n, 7); i++) tabsHtml += `<span class="${i === active ? 'on' : ''}"></span>`;
+  return `<div class="thumb"><div class="th-tabs">${tabsHtml}</div><div class="th-bar" style="background:var(--pg)"><span class="addr">${esc(url)}</span></div><div class="th-in">${inner}</div></div>`;
+}
+function sitePage(t, r) {
+  switch (t.site) {
+    case 'github': {
+      let diff = '';
+      for (let i = 0; i < 9; i++) { const k = r(); const c = k < 0.3 ? 'rgba(46,160,67,0.35)' : k < 0.45 ? 'rgba(248,81,73,0.3)' : 'var(--ink)'; diff += L(30 + r() * 65, c); }
+      return `<div style="flex:1;display:flex;flex-direction:column"><div style="height:20px;background:#24292f"></div><div class="col" style="padding:10px 14px">${L(70, 'var(--ink2)', 8)}<div style="display:flex;gap:5px;margin:2px 0 8px"><span style="width:44px;height:12px;border-radius:6px;background:#2da44e"></span>${L(30)}</div><div style="border:1px solid var(--sep);border-radius:5px;padding:8px">${diff}</div></div></div>`;
+    }
+    case 'linear': {
+      let list = '';
+      for (let i = 0; i < 8; i++) list += `<div style="display:flex;gap:6px;align-items:center;margin-bottom:7px"><span style="width:8px;height:8px;border-radius:50%;border:1.5px solid ${['#5e6ad2', '#f2c94c', 'var(--ink2)', '#4cb782'][i % 4]}"></span>${L(14, 'var(--ink2)').replace('margin:0 0 6px', '')}${L(30 + r() * 50).replace('margin:0 0 6px', '')}</div>`;
+      return `<div class="col" style="width:22%;background:var(--pg2)">${lines(r, 9, 40, 85)}</div><div class="col" style="flex:1;padding:12px">${L(50, 'var(--ink2)', 8)}<div style="height:6px"></div>${list.replace(/class="ln" style="/g, 'class="ln" style="margin:0;')}</div>`;
+    }
+    case 'gdoc':
+      return `<div style="flex:1;background:var(--pg2);display:flex;justify-content:center;padding-top:12px"><div style="width:60%;background:var(--pg);box-shadow:0 1px 4px rgba(0,0,0,.12);padding:14px">${L(60, 'var(--ink2)', 9)}<div style="height:6px"></div>${lines(r, 5, 70, 100)}<div style="height:6px"></div>${L(35, 'var(--ink2)', 6)}${lines(r, 4, 60, 100)}</div></div>`;
+    case 'hn': {
+      let items = '';
+      for (let i = 1; i <= 10; i++) items += `<div style="display:flex;gap:6px;font-size:8px;color:var(--text3);margin-bottom:3px"><span style="width:12px;text-align:right">${i}.</span><div style="flex:1">${L(40 + r() * 50, 'var(--ink2)').replace('margin:0 0 6px', 'margin:2px 0 2px')}${L(25, 'var(--ink)').replace('margin:0 0 6px', 'margin:0').replace('height', 'x')}</div></div>`;
+      return `<div style="flex:1;display:flex;flex-direction:column;background:#f6f6ef"><div style="height:16px;background:#ff6600"></div><div style="padding:8px 10px">${items}</div></div>`;
+    }
+    case 'youtube':
+      return `<div style="flex:1;display:flex;gap:10px;padding:10px;background:#0f0f0f"><div style="flex:2"><div style="aspect-ratio:16/9;background:#2a2a2a;border-radius:6px;display:grid;place-items:center"><span style="width:28px;height:20px;border-radius:5px;background:#e62117;display:grid;place-items:center">${SVG.play}</span></div><div style="height:7px"></div>${L(80, 'rgba(255,255,255,.35)', 7)}${L(40, 'rgba(255,255,255,.15)')}</div><div style="flex:1">${[0, 1, 2, 3].map(() => `<div style="display:flex;gap:5px;margin-bottom:7px"><span style="width:44%;aspect-ratio:16/9;background:#2a2a2a;border-radius:3px"></span><div style="flex:1">${L(90, 'rgba(255,255,255,.2)')}</div></div>`).join('')}</div></div>`;
+    case 'gmail': {
+      let rowsH = '';
+      for (let i = 0; i < 9; i++) rowsH += `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--sep)">${L(18, i < 3 ? 'var(--ink2)' : 'var(--ink)').replace('margin:0 0 6px', 'margin:0')}${L(55 + r() * 20, i < 3 ? 'var(--ink2)' : 'var(--ink)').replace('margin:0 0 6px', 'margin:0')}</div>`;
+      return `<div class="col" style="width:20%">${L(70, '#c2e7ff', 14)}${lines(r, 6, 40, 80)}</div><div class="col" style="flex:1">${rowsH}</div>`;
+    }
+    case 'cal': {
+      let g = '';
+      for (let c = 0; c < 7; c++) { g += `<div style="position:relative;border-left:1px solid var(--sep)">`; for (let e = 0; e < 2; e++) if (r() > 0.35) g += `<div style="position:absolute;left:2px;right:2px;top:${10 + r() * 70}%;height:${8 + r() * 14}%;background:var(--accent-soft);border-left:2px solid var(--accent);border-radius:2px"></div>`; g += '</div>'; }
+      return `<div class="col" style="width:18%">${L(80, '#c2e7ff', 12)}${lines(r, 6, 40, 80)}</div><div style="flex:1;display:grid;grid-template-columns:repeat(7,1fr);margin:8px 8px 8px 0">${g}</div>`;
+    }
+    default: // apple / so / vercel docs-ish
+      return `<div class="col" style="width:22%;background:var(--pg2)">${lines(r, 10, 40, 85)}</div><div class="col" style="flex:1;padding:12px">${L(55, 'var(--ink2)', 9)}<div style="height:4px"></div>${lines(r, 4, 70, 100)}<div style="background:#1a1b1e;border-radius:5px;padding:8px;margin:4px 0 8px">${lines(r, 4, 30, 80, 'rgba(255,255,255,.2)')}</div>${lines(r, 3, 60, 100)}</div>`;
+  }
+}
+function thumbTab(it) {
+  const siblings = tabs.filter(t => t.w === it.d.w);
+  return browserFrame(it.d.url, siblings.indexOf(it.d), siblings.length, sitePage(it.d, rng(it.id)));
+}
+
+/* ================= preview ================= */
+function subsFor(it) {
+  const s = [];
+  const add = (group, label, detail, icon, toast, el) => s.push({ group, label, detail, icon, toast, el });
+  if (it.type === 'window') {
+    add('Actions', 'Switch to this window', '↵', SVG.arrow, `Switching to ${it.d.app}: “${it.d.title}”`);
+    const others = ITEMS.filter(x => x.type === 'window' && x.d.app === it.d.app && x !== it);
+    others.forEach(o => add(`Other ${it.d.app} windows`, o.title, ago(o.ago), SVG.win, `Switching to ${o.d.app}: “${o.title}”`));
+    add('Actions', `Show all ${it.d.app} windows`, '', SVG.win, `App Exposé for ${it.d.app}`);
+    add('Actions', 'Close window', '', SVG.x, `Closing “${it.d.title}”`);
+  } else if (it.type === 'tab') {
+    add('Actions', 'Focus this tab', '↵', SVG.arrow, `Focusing Chrome tab “${it.title}” in the ${chromeWins[it.d.w]} window`);
+    ITEMS.filter(x => x.type === 'tab' && x.d.w === it.d.w && x !== it)
+      .forEach(o => add(`Other tabs in this window (${chromeWins[it.d.w]})`, o.title, o.d.url.split('/')[0], glyph(SITE[o.d.site], 'sm'), `Focusing Chrome tab “${o.title}”`, true));
+    add('Tab', 'Copy link', '', SVG.copy, `Copied https://${it.d.url}`);
+    add('Tab', 'Move to a new window', '', SVG.win, `Moving “${it.title}” to a new Chrome window`);
+    add('Tab', 'Close tab', '', SVG.x, `Closing tab “${it.title}”`);
+  } else if (it.type === 'claude') {
+    const d = it.d;
+    add('Actions', d.status === 'waiting' ? 'Open and reply' : 'Open session', '↵', SVG.arrow, `Opening Claude session “${d.title}” in Claude`);
+    if (d.project) {
+      add('Actions', 'New session in ' + d.project.split('/').pop(), d.project, SVG.plus, `Starting a new Claude Code session in ${d.project}`);
+      add('Actions', 'Reveal project in Finder', '', SVG.folder, `Revealing ${d.project} in Finder`);
+      ITEMS.filter(x => x.type === 'claude' && x !== it && x.d.project === d.project)
+        .forEach(o => add('Other sessions in this project', o.title, o.d.status === 'idle' ? ago(o.ago) : (o.d.status === 'waiting' ? 'Needs you' : 'Running'), glyph(ICON.Claude, 'sm'), `Opening Claude session “${o.title}”`, true));
+    } else {
+      add('Actions', 'New chat', '', SVG.plus, 'Starting a new Claude chat');
+    }
+  } else if (it.type === 'app') {
+    const d = it.d;
+    add('Actions', d.running ? `Bring ${d.name} to front` : `Open ${d.name}`, '↵', SVG.arrow, d.running ? `Bringing ${d.name} to the front` : `Launching ${d.name}`);
+    if (d.name === 'Google Chrome') {
+      Object.entries(chromeWins).forEach(([w, n]) => add('Open windows', `${n} window`, `${tabs.filter(t => t.w == w).length} tabs`, SVG.win, `Switching to Chrome’s ${n} window`));
+    } else if (d.name === 'Claude') {
+      ITEMS.filter(x => x.type === 'claude').slice(0, 5).forEach(o => add('Recent sessions', o.title, o.d.status === 'idle' ? ago(o.ago) : (o.d.status === 'waiting' ? 'Needs you' : 'Running'), glyph(ICON.Claude, 'sm'), `Opening Claude session “${o.title}”`, true));
+    } else {
+      ITEMS.filter(x => x.type === 'window' && x.d.app === d.name).forEach(o => add('Open windows', o.title, ago(o.ago), SVG.win, `Switching to ${d.name}: “${o.title}”`));
+    }
+    d.recents.forEach(f => add('Recent documents', f, '', SVG.file, `Opening “${f}” in ${d.name}`));
+    if (d.running) add('Actions', `Quit ${d.name}`, '', SVG.x, `Quitting ${d.name}`);
+  } else if (it.type === 'url') {
+    add('Open', 'Open in a new Chrome tab', '↵', SVG.arrow, `Opening ${it.url} in a new Chrome tab`);
+    add('Open', 'Open in a new Chrome window', '', SVG.win, `Opening ${it.url} in a new Chrome window`);
+    add('Open', 'Open in an Incognito window', '', SVG.win, `Opening ${it.url} in Incognito`);
+    add('Open', 'Copy URL', '', SVG.copy, `Copied ${it.url}`);
+  } else if (it.type === 'google') {
+    add('Search', 'Open in Chrome', '↵', SVG.arrow, `Searching Google for “${it.q}” in Chrome`);
+    add('Search', 'Open in a new Chrome window', '', SVG.win, `Searching Google for “${it.q}” in a new window`);
+    [' swift', ' macos', ' github'].forEach(x => add('Suggestions', it.q + x, '', SVG.search.replace('stroke="#fff"', 'stroke="currentColor"'), `Searching Google for “${it.q + x}” in Chrome`));
+  }
+  // order groups: keep first-seen order but put 'Actions' first
+  const order = [];
+  s.forEach(x => { if (!order.includes(x.group)) order.push(x.group); });
+  return order.flatMap(g => s.filter(x => x.group === g));
+}
+
+function statusPill(st) {
+  if (st === 'waiting') return '<span class="pill waiting">Waiting for you</span>';
+  if (st === 'running') return '<span class="pill running"><span class="dot running"></span>Running</span>';
+  return '<span class="pill">Idle</span>';
+}
+function renderPreview() {
+  const pv = $('preview');
+  const r = rows[sel];
+  if (!r) { pv.innerHTML = ''; return; }
+  if (r.kind === 'more') {
+    const g = groups.find(g => g.key === r.key);
+    subs = [];
+    pv.innerHTML = `<div class="pv-head"><div><div class="ttl">${r.hidden} more in ${SECTIONS[r.key]}</div><div class="sub">Press ↵ or → to show them all</div></div></div><div class="pv-body">${g.items.slice(LIMIT, LIMIT + 10).map(x => `<div class="sub-row"><span class="glyph">${iconFor(x.item, 'sm')}</span><span class="l">${esc(x.item.title)}</span><span class="d">${esc(x.item.type === 'tab' ? x.item.d.url.split('/')[0] : '')}</span></div>`).join('')}</div>`;
+    pv.classList.remove('focus');
+    return;
+  }
+  const it = r.item;
+  subs = subsFor(it);
+  if (subSel >= subs.length) subSel = 0;
+  let head = '', body = '';
+  if (it.type === 'window') {
+    head = `${iconFor(it, 'lg')}<div style="min-width:0"><div class="ttl">${esc(it.title)}</div><div class="sub">${esc(it.d.app)} · ${esc(it.d.ctx)}</div></div>`;
+    body = thumbWindow(it) + `<dl class="kv"><dt>App</dt><dd>${esc(it.d.app)}</dd><dt>Last active</dt><dd>${ago(it.ago)}</dd><dt>Space</dt><dd>${it.ago < 30 ? 'Desktop 1, main display' : 'Desktop 2'}</dd></dl>`;
+  } else if (it.type === 'tab') {
+    head = `${iconFor(it, 'lg')}<div style="min-width:0"><div class="ttl">${esc(it.title)}</div><div class="sub">Google Chrome · ${chromeWins[it.d.w]} window · ${ago(it.ago)}</div></div>`;
+    body = thumbTab(it) + `<div class="urlbar">https://<b>${esc(it.d.url.split('/')[0])}</b>${esc(it.d.url.slice(it.d.url.indexOf('/') >= 0 ? it.d.url.indexOf('/') : it.d.url.length))}</div>`;
+  } else if (it.type === 'claude') {
+    const d = it.d;
+    head = `${iconFor(it, 'lg')}<div style="min-width:0"><div class="ttl">${esc(d.title)}</div><div class="sub">${d.kind === 'Code' ? 'Claude Code' : 'Claude chat'} · ${d.model}</div></div>`;
+    body = `<div style="display:flex;gap:8px;align-items:center">${statusPill(d.status)}<span style="font-size:12px;color:var(--text3)">Last active ${ago(it.ago)}</span></div>
+      <dl class="kv"><dt>Project</dt><dd>${d.project ? esc(d.project) : '<span style="color:var(--text3)">None (chat)</span>'}</dd></dl>
+      <div class="msgs">${d.msgs.map(([who, t]) => who === 'tool' ? `<div class="msg tool">↳ ${esc(t)}</div>` : `<div class="msg ${who}">${who === 'claude' ? '<div class="who">Claude</div>' : ''}${esc(t)}</div>`).join('')}</div>`;
+  } else if (it.type === 'app') {
+    const d = it.d;
+    head = `${iconFor(it, 'lg')}<div style="min-width:0"><div class="ttl">${esc(d.name)}</div><div class="sub">${d.running ? 'Running · used ' + ago(d.ago) : 'Not running · last opened ' + ago(d.ago)}</div></div>`;
+    body = `<dl class="kv"><dt>Location</dt><dd>/Applications/${esc(d.name)}.app</dd></dl>`;
+  } else if (it.type === 'url') {
+    const u = it.url;
+    head = `${iconFor(it, 'lg')}<div style="min-width:0"><div class="ttl">${esc(u)}</div><div class="sub">Looks like a web address</div></div>`;
+    body = browserFrame(u.replace(/^https?:\/\//, ''), 0, 1, `<div style="flex:1;display:grid;place-items:center;color:var(--text3);font-size:12px">New tab in Chrome · Work window</div>`);
+  } else if (it.type === 'google') {
+    head = `${iconFor(it, 'lg')}<div style="min-width:0"><div class="ttl">“${esc(it.q)}”</div><div class="sub">Google search in Chrome</div></div>`;
+    body = `<div style="font-size:12px;color:var(--text2);line-height:1.5">Nothing on this Mac matched well enough, or you want the web anyway. Opens a new tab in the Chrome window you used last.</div>`;
+  }
+  let lastG = null, subsHtml = '';
+  subs.forEach((x, i) => {
+    if (x.group !== lastG) { subsHtml += `<div class="grp">${esc(x.group)}</div>`; lastG = x.group; }
+    const isSel = focus === 'preview' && i === subSel;
+    subsHtml += `<div class="sub-row${isSel ? ' sel' : ''}" data-s="${i}"><span class="glyph">${x.icon}</span><span class="l">${esc(x.label)}</span><span class="d">${esc(x.detail)}</span></div>`;
+  });
+  pv.innerHTML = `<div class="pv-head">${head}</div><div class="pv-body">${body}${subsHtml}</div>`;
+  pv.classList.toggle('focus', focus === 'preview');
+  if (focus === 'preview') { const el = pv.querySelector('.sub-row.sel'); if (el) el.scrollIntoView({ block: 'nearest' }); }
+}
+
+function renderFoot() {
+  const k = (keys, label) => `<span>${keys.map(x => `<kbd>${x}</kbd>`).join('')} ${label}</span>`;
+  let h;
+  if (focus === 'preview') {
+    h = k(['↑', '↓'], 'Choose') + k(['↵'], 'Run') + k(['←'], 'Back to list') + k(['esc'], 'Back');
+  } else {
+    const r = rows[sel];
+    const openLabel = !r ? 'Open' : r.kind === 'more' ? 'Show all' :
+      ({ window: 'Switch', tab: 'Focus tab', claude: 'Open session', app: r.item.d && r.item.d.running ? 'Bring forward' : 'Launch', url: 'Open URL', google: 'Search' })[r.item.type];
+    h = k(['↑', '↓'], 'Move') + k(['⇥'], 'Next section') + k(['↵'], openLabel) + k(['→'], 'Details') + k(['esc'], query ? 'Clear' : 'Close');
+  }
+  $('foot').innerHTML = h + `<span class="count">Lightspeed</span>`;
+}
+function render() { renderList(); renderPreview(); renderFoot(); }
+
+/* ================= actions ================= */
+let toastT;
+function toast(msg) {
+  const t = $('toast');
+  t.innerHTML = `<b>↵</b>${esc(msg)}`;
+  t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800);
+}
+function expand(key) {
+  const firstHidden = rows.findIndex(r => r.kind === 'more' && r.key === key);
+  expanded.add(key); flatten();
+  sel = Math.max(0, firstHidden); // lands on the first newly revealed row
+  render();
+}
+function openSelected() {
+  const r = rows[sel]; if (!r) return;
+  if (r.kind === 'more') return expand(r.key);
+  const s = subsFor(r.item); toast(s[0].toast);
+}
+function jumpSection(dir) {
+  if (!rows.length) return;
+  const cur = rows[sel].key;
+  const starts = []; rows.forEach((r, i) => { if (i === 0 || rows[i - 1].key !== r.key) starts.push(i); });
+  let ci = starts.findIndex(i => rows[i].key === cur);
+  if (dir < 0 && sel !== starts[ci]) { sel = starts[ci]; return render(); }
+  ci = (ci + dir + starts.length) % starts.length;
+  sel = starts[ci]; render();
+}
+function setQuery(v) {
+  query = v; expanded = new Set(); sel = 0; focus = 'list'; subSel = 0;
+  compute(); render();
+}
+
+/* ================= events ================= */
+const input = $('q');
+input.addEventListener('input', () => setQuery(input.value));
+document.addEventListener('keydown', e => {
+  const panel = $('panel');
+  if (panel.classList.contains('hidden')) {
+    if ((e.metaKey && (e.key === 'k' || e.key === ' ')) || (e.ctrlKey && e.key === ' ')) { e.preventDefault(); summon(); }
+    return;
+  }
+  if ((e.metaKey && e.key === 'k')) { e.preventDefault(); input.select(); return; }
+  const k = e.key;
+  if (focus === 'preview') {
+    if (k === 'ArrowDown') { e.preventDefault(); subSel = (subSel + 1) % subs.length; renderPreview(); }
+    else if (k === 'ArrowUp') { e.preventDefault(); subSel = (subSel - 1 + subs.length) % subs.length; renderPreview(); }
+    else if (k === 'Enter') { e.preventDefault(); toast(subs[subSel].toast); }
+    else if (k === 'ArrowLeft' || k === 'Escape') { e.preventDefault(); focus = 'list'; render(); }
+    else if (k === 'Tab') { e.preventDefault(); focus = 'list'; jumpSection(e.shiftKey ? -1 : 1); }
+    else if (k.length === 1 && !e.metaKey && !e.ctrlKey) { focus = 'list'; render(); input.focus(); } // typing goes back to the query
+    return;
+  }
+  if (k === 'ArrowDown' && e.metaKey) { e.preventDefault(); jumpSection(1); }
+  else if (k === 'ArrowUp' && e.metaKey) { e.preventDefault(); jumpSection(-1); }
+  else if (k === 'Tab') { e.preventDefault(); jumpSection(e.shiftKey ? -1 : 1); }
+  else if (k === 'ArrowDown') { e.preventDefault(); if (rows.length) { sel = (sel + 1) % rows.length; render(); } }
+  else if (k === 'ArrowUp') { e.preventDefault(); if (rows.length) { sel = (sel - 1 + rows.length) % rows.length; render(); } }
+  else if (k === 'Enter') { e.preventDefault(); openSelected(); }
+  else if (k === 'ArrowRight') {
+    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+    if (!atEnd) return; // let the caret move inside the query
+    e.preventDefault();
+    const r = rows[sel]; if (!r) return;
+    if (r.kind === 'more') return expand(r.key);
+    focus = 'preview'; subSel = 0; render();
+  }
+  else if (k === 'Escape') {
+    e.preventDefault();
+    if (query) { input.value = ''; setQuery(''); }
+    else hide();
+  }
+});
+$('list').addEventListener('click', e => {
+  const r = e.target.closest('.row'); if (!r) return;
+  sel = +r.dataset.i; focus = 'list'; render(); input.focus();
+  if (rows[sel].kind === 'more') expand(rows[sel].key);
+});
+$('list').addEventListener('dblclick', e => { if (e.target.closest('.row')) openSelected(); });
+$('preview').addEventListener('click', e => {
+  const r = e.target.closest('.sub-row[data-s]'); if (!r) return;
+  subSel = +r.dataset.s; focus = 'preview'; renderPreview(); renderList(); renderFoot(); toast(subs[subSel].toast); input.focus();
+});
+$('panel').addEventListener('mousedown', e => { if (e.target !== input) { e.preventDefault(); input.focus(); } });
+function hide() { $('panel').classList.add('hidden'); $('summon').classList.add('on'); }
+function summon() { $('panel').classList.remove('hidden'); $('summon').classList.remove('on'); input.value = ''; setQuery(''); input.focus(); }
+document.addEventListener('click', e => { if ($('panel').classList.contains('hidden') && !e.target.closest('.note')) summon(); });
+if (innerWidth >= 1300) $('note').open = true;
+$('note').addEventListener('toggle', () => input.focus());
+
+compute(); render(); input.focus();
+</script>
+</body>
+</html>

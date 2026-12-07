@@ -1,0 +1,40 @@
+import Foundation
+
+/// The three things you can do with any item.
+public enum ActionKind: String, Sendable, Codable, CaseIterable {
+    /// Switch to it where it lives now (focus the window, select the tab, open the session).
+    case activate
+    /// Open it in a window of its own, without the app's navigation around it.
+    case openStandalone
+    /// Show it inside its app's own navigation (Claude's sidebar, Chrome's tab strip).
+    case revealInNativeNav
+}
+
+public enum SourceError: Error, Sendable, Equatable {
+    case unsupported(ActionKind)
+    case itemNotFound(ItemID)
+    case permissionDenied(String)
+    case failed(String)
+}
+
+/// A provider of items ("deep search" into one app, or a system list).
+///
+/// Contract:
+/// - `snapshots` yields the source's complete current item list each time it changes.
+///   The latest value replaces the previous one; consumers never diff.
+/// - `start()` begins watching and yields a first snapshot promptly. `stop()` ends it.
+/// - Sources do their own I/O off the main actor and must never block a caller.
+/// - A source only receives items it published itself in `perform`.
+public protocol Source: Sendable {
+    var id: SourceID { get }
+    var displayName: String { get }
+    var snapshots: AsyncStream<[Item]> { get }
+    func start() async
+    func stop() async
+    func supportedActions(for item: Item) -> [ActionKind]
+    func perform(_ action: ActionKind, on item: Item) async throws
+}
+
+extension Source {
+    public func supportedActions(for item: Item) -> [ActionKind] { [.activate] }
+}

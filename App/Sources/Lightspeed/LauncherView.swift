@@ -1,0 +1,409 @@
+import AppKit
+import LightspeedCore
+import SwiftUI
+
+struct LauncherView: View {
+    let model: LauncherViewModel
+    @State private var listHeight: CGFloat = 0
+    private static let maxListHeight: CGFloat = 440
+
+    var body: some View {
+        VStack(spacing: 0) {
+            searchRow
+            chipRow
+            Divider().opacity(0.6)
+            resultList
+            notices
+            footer
+        }
+        .frame(width: PanelController.width)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { model.contentHeightChanged($0) }
+    }
+
+    // MARK: field
+
+    private var searchRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.secondary)
+            if model.mode != .global {
+                Text(model.mode == .chromeAddressBar ? "Current tab" : "New tab")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            }
+            SearchField(model: model, placeholder: placeholder)
+                .frame(height: 30)
+        }
+        .padding(.leading, 18).padding(.trailing, 20)
+        .frame(height: 58)
+    }
+
+    private var placeholder: String {
+        if model.scope != .all { return "Search \(model.scope.title.lowercased())…" }
+        return model.mode == .chromeNewTab ? "Search or type a URL" : "Search tabs, Claude, windows, apps, or type a URL"
+    }
+
+    // MARK: chips
+
+    private var chipRow: some View {
+        HStack(spacing: 4) {
+            ForEach(Scope.allCases) { s in
+                Chip(
+                    scope: s, count: model.counts[s] ?? 0, isOn: model.scope == s,
+                    waiting: s == .claude ? model.waitingCount : 0
+                )
+                .onTapGesture { model.setScope(s) }
+                .help("⌘\(s.rawValue + 1)")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.bottom, 8)
+    }
+
+    // MARK: list
+
+    private var resultList: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    if let title = model.sectionTitle {
+                        Text(title)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
+                    }
+                    if model.rows.isEmpty {
+                        Text("Nothing here yet")
+                            .foregroundStyle(.tertiary)
+                            .padding(22)
+                    }
+                    ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
+                        RowView(row: row, selected: index == model.selectedIndex, model: model)
+                            .id(row.id)
+                            .contentShape(Rectangle())
+                            // Only a click changes the selection; hovering never does.
+                            .onTapGesture {
+                                model.click(index, alternate: NSEvent.modifierFlags.contains(.command))
+                            }
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { listHeight = $0 }
+            }
+            .scrollIndicators(.automatic)
+            .frame(height: min(max(listHeight, 1), Self.maxListHeight))
+            .onChange(of: model.selectedIndex) { _, new in
+                if model.rows.indices.contains(new) { proxy.scrollTo(model.rows[new].id) }
+            }
+            .onChange(of: model.rows.first?.id) { _, first in
+                if let first { proxy.scrollTo(first, anchor: .bottom) }
+            }
+        }
+    }
+
+    // MARK: notices + footer
+
+    @ViewBuilder private var notices: some View {
+        if let combo = model.hotkeyFallback {
+            NoticeRow(
+                symbol: "keyboard",
+                text: "⌘Space belongs to Spotlight, so Lightspeed is on \(combo.display) for now.",
+                button: "Keyboard Shortcuts…", action: model.openKeyboardShortcutsSettings)
+        }
+        if model.accessibilityNeeded {
+            NoticeRow(
+                symbol: "hand.raised",
+                text: "Switching to windows needs Accessibility access.",
+                button: "Allow…", action: model.requestAccessibility)
+        }
+    }
+
+    private var footer: some View {
+        let sel = model.selectedRow?.item
+        let resultCount = model.rows.filter { !$0.isSynthetic }.count
+        let left: String =
+            if model.query.isEmpty {
+                switch model.mode {
+                case .global: "Lightspeed"
+                case .chromeAddressBar: "Lightspeed · from ⌘L"
+                case .chromeNewTab: "Lightspeed · from ⌘T"
+                }
+            } else {
+                "\(resultCount) result\(resultCount == 1 ? "" : "s")\(model.scope == .all ? "" : " in \(model.scope.title)")"
+            }
+        return HStack(spacing: 14) {
+            Text(left).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            KeyHint(keys: ["↑", "↓"], label: "Move")
+            KeyHint(keys: ["↵"], label: sel.map(model.verb(for:)) ?? "Open")
+            KeyHint(keys: ["⌘↵"], label: sel.map(model.alternateVerb(for:)) ?? "New Window")
+            KeyHint(keys: ["⇥"], label: "Scope")
+            KeyHint(keys: ["esc"], label: nil)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .padding(.leading, 18).padding(.trailing, 14)
+        .frame(height: 38)
+        .overlay(alignment: .top) { Divider().opacity(0.6) }
+    }
+}
+
+// MARK: - Pieces
+
+private struct Chip: View {
+    let scope: Scope
+    let count: Int
+    let isOn: Bool
+    let waiting: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(scope.title).font(.system(size: 12, weight: .medium))
+            if scope != .all {
+                Text("\(count)").font(.system(size: 12)).monospacedDigit()
+                    .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor.opacity(0.75)) : AnyShapeStyle(.tertiary))
+            }
+        }
+        .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+        .padding(.leading, 9).padding(.trailing, waiting > 0 ? 15 : 9)
+        .frame(height: 24)
+        .background(isOn ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(alignment: .topTrailing) {
+            if waiting > 0 {
+                Text("\(waiting)")
+                    .font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 4).frame(minWidth: 14, minHeight: 14)
+                    .background(Color.accentColor, in: Capsule())
+                    .offset(x: 1, y: 1)
+                    .help("\(waiting) waiting for you")
+            }
+        }
+        .opacity(scope != .all && count == 0 ? 0.38 : 1)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct RowView: View {
+    let row: ResultRow
+    let selected: Bool
+    let model: LauncherViewModel
+
+    private var item: Item { row.item }
+    private var showsDetail: Bool { selected && (item.kind == .session || item.kind == .tab) && item.detail != nil }
+    private var primary: Color { selected ? .white : .primary }
+    private var secondary: AnyShapeStyle { selected ? AnyShapeStyle(Color.white.opacity(0.8)) : AnyShapeStyle(.secondary) }
+    private var tertiary: AnyShapeStyle { selected ? AnyShapeStyle(Color.white.opacity(0.8)) : AnyShapeStyle(.tertiary) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconView(item: item, selected: selected)
+            Text(kindLabel)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(tertiary)
+                .lineLimit(1)
+                .frame(width: 58, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(highlightedTitle)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(primary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    subtitle
+                        .font(.system(size: 12.5))
+                        .lineLimit(1)
+                }
+                if showsDetail, let detail = item.detail {
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if let when = RelativeTime.string(item.lastUsed, now: Date()), item.kind != .app, item.kind != .bookmark {
+                Text(when)
+                    .font(.system(size: 12)).monospacedDigit()
+                    .foregroundStyle(tertiary)
+            }
+            if selected {
+                HStack(spacing: 5) {
+                    Text(model.verb(for: item))
+                    Text("↵")
+                        .font(.system(size: 11))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Color.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 4))
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(Color.white.opacity(0.85))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, showsDetail ? 7 : 0)
+        .frame(minHeight: 40)
+        .background(selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var kindLabel: String {
+        switch item.kind {
+        case .tab: "Tab"
+        case .session: "Claude"
+        case .window: "Window"
+        case .app: "App"
+        case .history: "History"
+        case .bookmark: "Bookmark"
+        case .web: item.id.key == "ask-claude" ? "Ask" : "Web"
+        }
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        let base = Text(item.subtitle ?? "").foregroundStyle(secondary)
+        let badge: Text =
+            if let b = item.badge {
+                Text(" · \(Text(b.uppercased()).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(tertiary))")
+            } else { Text("") }
+        let status: Text =
+            switch item.status {
+            case .waiting:
+                Text(" · \(Text("waiting for you").fontWeight(.medium).foregroundStyle(selected ? Color.white : Color.accentColor))")
+            case .running: Text(" · running")
+            default: Text("")
+            }
+        Text("\(base)\(badge)\(status)").foregroundStyle(secondary)
+    }
+
+    private var highlightedTitle: AttributedString {
+        let title = item.title
+        guard !row.titleHighlights.isEmpty else { return AttributedString(title) }
+        let chars = Array(title)
+        var marked = [Bool](repeating: false, count: chars.count)
+        for r in row.titleHighlights {
+            for i in r where i >= 0 && i < chars.count { marked[i] = true }
+        }
+        var out = AttributedString()
+        var i = 0
+        while i < chars.count {
+            let on = marked[i]
+            var j = i
+            while j < chars.count, marked[j] == on { j += 1 }
+            var part = AttributedString(String(chars[i..<j]))
+            if on {
+                part.font = .system(size: 14, weight: .bold)
+                if selected {
+                    part.underlineStyle = .single
+                } else {
+                    part.foregroundColor = .accentColor
+                }
+            }
+            out += part
+            i = j
+        }
+        return out
+    }
+}
+
+private struct NoticeRow: View {
+    let symbol: String
+    let text: String
+    let button: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(.secondary)
+            Text(text).lineLimit(1)
+            Spacer(minLength: 8)
+            Button(button, action: action)
+                .controlSize(.small)
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 18)
+        .frame(height: 34)
+        .overlay(alignment: .top) { Divider().opacity(0.6) }
+    }
+}
+
+private struct KeyHint: View {
+    let keys: [String]
+    let label: String?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            HStack(spacing: 2) {
+                ForEach(keys, id: \.self) { k in
+                    Text(k)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.primary)
+                        .frame(minWidth: 18)
+                        .padding(.horizontal, 3).padding(.vertical, 1)
+                        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+                }
+            }
+            if let label { Text(label).lineLimit(1) }
+        }
+        .fixedSize()
+    }
+}
+
+enum RelativeTime {
+    static func string(_ date: Date?, now: Date) -> String? {
+        guard let date else { return nil }
+        let m = now.timeIntervalSince(date) / 60
+        switch m {
+        case ..<1: return "now"
+        case ..<60: return "\(Int(m.rounded()))m ago"
+        case ..<1440: return "\(Int((m / 60).rounded()))h ago"
+        case ..<2880: return "yesterday"
+        default: return "\(Int((m / 1440).rounded()))d ago"
+        }
+    }
+}
+
+// MARK: - Search field
+
+/// An NSTextField so the panel controls focus and selection precisely. Navigation keys are
+/// handled by `LauncherPanel.sendEvent` before they reach the field.
+struct SearchField: NSViewRepresentable {
+    let model: LauncherViewModel
+    let placeholder: String
+
+    func makeNSView(context: Context) -> LauncherTextField {
+        let field = LauncherTextField()
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 22)
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.delegate = context.coordinator
+        LauncherTextField.current = field
+        return field
+    }
+
+    func updateNSView(_ field: LauncherTextField, context: Context) {
+        if field.stringValue != model.query { field.stringValue = model.query }
+        if field.placeholderString != placeholder { field.placeholderString = placeholder }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        let model: LauncherViewModel
+        init(model: LauncherViewModel) { self.model = model }
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            MainActor.assumeIsolated { model.setQuery(field.stringValue) }
+        }
+    }
+}
+
+final class LauncherTextField: NSTextField {
+    /// The one search field; the panel controller focuses it on show.
+    @MainActor static weak var current: LauncherTextField?
+}
