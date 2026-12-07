@@ -52,7 +52,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Lightspeed asks Google Chrome for its open tabs so it can switch to the one you pick.</string>
+  <string>Lightspeed asks Google Chrome and System Events for your open tabs and windows so it can switch to the one you pick.</string>
 </dict>
 </plist>
 PLIST

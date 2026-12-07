@@ -8,6 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: PanelController!
     private var statusItem: StatusItemController!
     private var chromeTakeover: ChromeTakeover!
+    private let permissionWindow = PermissionWindowController()
+    private static let requestPermissionsNote = Notification.Name("dev.lightspeed.app.requestPermissions")
+
+    /// `--request-permissions`: open the one-shot permissions window at launch.
+    private let requestPermissions = CommandLine.arguments.contains("--request-permissions")
 
     /// `--show-once`: show the panel a few times without taking keyboard focus, log show
     /// latency, then quit. Set LIGHTSPEED_SNAPSHOT=/path.png to also dump the panel content.
@@ -17,6 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !showOnce, let bid = Bundle.main.bundleIdentifier,
             NSRunningApplication.runningApplications(withBundleIdentifier: bid).count > 1
         {
+            if requestPermissions {
+                // Ask the running copy to open its permissions window instead.
+                DistributedNotificationCenter.default().postNotificationName(
+                    Self.requestPermissionsNote, object: nil, userInfo: nil, deliverImmediately: true)
+            }
             Log.notice("another instance is running; exiting")
             NSApp.terminate(nil)
             return
@@ -29,7 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registry.onChange = { [weak model] in model?.catalogChanged() }
         registry.start()
 
-        statusItem = StatusItemController { [weak self] in self?.summon(.global, start: CACurrentMediaTime()) }
+        statusItem = StatusItemController(
+            onShow: { [weak self] in self?.summon(.global, start: CACurrentMediaTime()) },
+            onGrantPermissions: { [weak self] in self?.permissionWindow.show() })
+        DistributedNotificationCenter.default().addObserver(
+            forName: Self.requestPermissionsNote, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.permissionWindow.show() } }
 
         Permissions.logStatus()
         model.accessibilityNeeded = Permissions.accessibility != .granted
@@ -39,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chromeTakeover.start()
 
         if showOnce { runShowOnce() }
+        if requestPermissions { permissionWindow.show() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

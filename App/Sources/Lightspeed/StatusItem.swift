@@ -6,9 +6,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLogin), keyEquivalent: "")
     private let onShow: () -> Void
+    private let onGrantPermissions: () -> Void
 
-    init(onShow: @escaping () -> Void) {
+    init(onShow: @escaping () -> Void, onGrantPermissions: @escaping () -> Void) {
         self.onShow = onShow
+        self.onGrantPermissions = onGrantPermissions
         super.init()
         if let button = item.button {
             let image = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Lightspeed")
@@ -20,9 +22,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let show = NSMenuItem(title: "Show Lightspeed", action: #selector(showPanel), keyEquivalent: "")
         show.target = self
         loginItem.target = self
+        let grant = NSMenuItem(title: "Grant Permissions…", action: #selector(grantPermissions), keyEquivalent: "")
+        grant.target = self
         let quit = NSMenuItem(title: "Quit Lightspeed", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
-        menu.items = [show, loginItem, .separator(), quit]
+        menu.items = [show, grant, loginItem, .separator(), quit]
         item.menu = menu
     }
 
@@ -37,6 +41,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func showPanel() {
         // Let the menu finish tracking before the panel takes key.
         DispatchQueue.main.async { [onShow] in onShow() }
+    }
+
+    @objc private func grantPermissions() {
+        DispatchQueue.main.async { [onGrantPermissions] in onGrantPermissions() }
     }
 
     @objc private func toggleLogin() {
