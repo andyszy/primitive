@@ -291,7 +291,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
         if model.isInstructing {
             switch Int(e.keyCode) {
-            case kVK_Escape: model.endInstruction()
+            case kVK_Escape: model.escape()
             case kVK_Return, kVK_ANSI_KeypadEnter: model.dispatchInstruction()
             case kVK_Delete where model.query.isEmpty: model.endInstruction()
             case kVK_Tab, kVK_UpArrow, kVK_DownArrow: break  // swallowed: no focus moves, no list

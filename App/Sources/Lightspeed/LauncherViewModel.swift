@@ -33,7 +33,7 @@ final class LauncherViewModel {
 
     @ObservationIgnored private let registry: SourceRegistry
     @ObservationIgnored var requestHide: () -> Void = {}
-    /// Esc on an empty panel: hide, and give focus back to the page it was summoned from.
+    /// Esc: hide, and give focus back to the page it was summoned from.
     @ObservationIgnored var requestDismiss: () -> Void = {}
     /// Called whenever `panelHeight` may have changed, so the controller can resize the panel.
     @ObservationIgnored var layoutChanged: () -> Void = {}
@@ -93,7 +93,7 @@ final class LauncherViewModel {
         return true
     }
 
-    /// Esc, or ⌫ on an empty field: back to the search exactly as it was.
+    /// ⌫ on an empty field: back to the search exactly as it was.
     func endInstruction() {
         guard let saved = savedSearch, !isDispatching else { return }
         dispatchError = nil
@@ -289,18 +289,10 @@ final class LauncherViewModel {
         refresh(keepSelection: false)
     }
 
-    /// Esc: clear text, then reset scope, then hide.
+    /// Esc always dismisses in one press. The next summon starts fresh anyway (text, scope
+    /// and any half-typed instruction are reset in prepareForShow).
     func escape() {
-        if isInstructing {
-            endInstruction()
-        } else if !query.isEmpty {
-            query = ""
-            refresh(keepSelection: false)
-        } else if scope != .all {
-            setScope(.all)
-        } else {
-            requestDismiss()
-        }
+        requestDismiss()
     }
 
     func activateSelected(_ key: ActKey) {

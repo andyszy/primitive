@@ -396,11 +396,11 @@ final class SelfTest {
             problems += geometryProblems(top: top, fieldY: fieldY, "enter")
             type("Summarise this page")
             await capture("instruct")
-            key(53, "\u{1B}")  // esc
+            model.endInstruction()  // what ⌫ on an empty instruction does (Esc now dismisses)
             try? await Task.sleep(for: .milliseconds(40))
             let restored = !model.isInstructing && searchState == before
-            problems += geometryProblems(top: top, fieldY: fieldY, "esc")
-            check("⇥ instruct on a Chrome tab, esc restores", t, entered && restored && problems.isEmpty,
+            problems += geometryProblems(top: top, fieldY: fieldY, "leave")
+            check("⇥ instruct on a Chrome tab, leaving restores", t, entered && restored && problems.isEmpty,
                   "entered=\(entered) restored=\(restored) " + (problems.isEmpty ? "top, field, content and footer held" : problems.joined(separator: "; ")))
 
             t = CACurrentMediaTime()
