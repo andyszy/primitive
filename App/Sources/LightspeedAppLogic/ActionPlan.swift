@@ -1,0 +1,76 @@
+import Foundation
+import LightspeedCore
+import LightspeedEngine
+
+/// Which key combination acted on a row.
+public enum ActKey: Sendable, Equatable {
+    /// ↵
+    case primary
+    /// ⌘↵
+    case command
+    /// ⌥↵
+    case option
+}
+
+/// What the app should do for a row. Pure, so it can be tested without AppKit.
+public enum ActionPlan: Sendable, Equatable {
+    /// Hand the item to its owning source.
+    case perform(ActionKind)
+    /// Open this URL with NSWorkspace (Chrome-specific handling comes with ChromeSource).
+    case openURL(URL)
+    /// Nothing sensible to do (beep, keep the panel open).
+    case none
+}
+
+public enum ActionPlanner {
+    /// Maps an engine verb plus the key used to an action.
+    ///
+    /// - ↵: switchTo / resume / open / switchToOpenTab → the source's `.activate`;
+    ///   goInCurrentTab / openInNewTab / searchGoogle / askClaude / reload → open the item's URL.
+    /// - ⌘↵: `.openStandalone` when the source supports it, otherwise the alternate verb
+    ///   (URL verbs open the URL in a new tab, i.e. the same URL for now; others fall back to ↵).
+    /// - ⌥↵: `.revealInNativeNav` when supported, otherwise nothing.
+    public static func plan(verb: Verb, item: Item, key: ActKey, supported: [ActionKind]) -> ActionPlan {
+        switch key {
+        case .primary:
+            return primary(verb: verb, item: item)
+        case .command:
+            if supported.contains(.openStandalone) { return .perform(.openStandalone) }
+            return primary(verb: alternate(of: verb), item: item)
+        case .option:
+            return supported.contains(.revealInNativeNav) ? .perform(.revealInNativeNav) : .none
+        }
+    }
+
+    /// The verb ⌘↵ falls back to when the source has no standalone window.
+    public static func alternate(of verb: Verb) -> Verb {
+        switch verb {
+        case .goInCurrentTab, .reload: .openInNewTab
+        default: verb
+        }
+    }
+
+    static func primary(verb: Verb, item: Item) -> ActionPlan {
+        switch verb {
+        case .switchTo, .resume, .open, .switchToOpenTab:
+            return .perform(.activate)
+        case .goInCurrentTab, .openInNewTab, .searchGoogle, .askClaude, .reload:
+            return item.url.map(ActionPlan.openURL) ?? .none
+        }
+    }
+
+    /// Short label for the footer and the selected row's hint.
+    public static func label(_ verb: Verb) -> String {
+        switch verb {
+        case .switchTo: "Switch"
+        case .resume: "Resume"
+        case .open: "Open"
+        case .goInCurrentTab: "Go"
+        case .openInNewTab: "Open in New Tab"
+        case .switchToOpenTab: "Switch to Open Tab"
+        case .searchGoogle: "Search"
+        case .askClaude: "Ask"
+        case .reload: "Reload"
+        }
+    }
+}

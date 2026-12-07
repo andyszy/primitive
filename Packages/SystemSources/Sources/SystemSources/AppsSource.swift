@@ -165,6 +165,6 @@ public final class AppsSource: Source, @unchecked Sendable {
         Item(
             id: ItemID(source: .apps, key: key), kind: .app, title: name, subtitle: nil,
             keywords: AppCatalog.bundleIDKeyword(bundleID).map { [$0] } ?? [],
-            lastUsed: mru.date(for: key), isOpen: isOpen, icon: .appURL(url))
+            lastUsed: mru.date(for: key), isOpen: isOpen, icon: .appURL(url), bundleID: bundleID)
     }
 }

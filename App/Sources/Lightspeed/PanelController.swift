@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import LightspeedEngine
 import QuartzCore
 import SwiftUI
 import os
@@ -51,6 +52,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let hosting: NSHostingView<LauncherView>
     private var topY: CGFloat = 0
     private var lastContentHeight: CGFloat = 0
+    private var screenObserver: NSObjectProtocol?
 
     // Show-latency measurement: hotkey handler entry -> first vsync after the panel is ordered in.
     private var showStart: CFTimeInterval?
@@ -78,6 +80,17 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
         model.requestHide = { [weak self] in self?.hide() }
         model.contentHeightChanged = { [weak self] h in self?.setContentHeight(h) }
+        // Displays come and go (external monitor): re-place a visible panel on the mouse's
+        // screen. Nothing caches a frame between shows; every show measures afresh.
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.panel.isVisible else { return }
+                self.position(height: self.panel.frame.height)
+                Log.notice("screens changed: panel re-centered")
+            }
+        }
 
         warmUp()
     }
@@ -191,7 +204,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         case kVK_Escape:
             model.escape()
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            model.activateSelected(alternate: mods.contains(.command))
+            model.activateSelected(mods.contains(.command) ? .command : mods.contains(.option) ? .option : .primary)
         case kVK_DownArrow:
             model.move(1)
         case kVK_UpArrow:
@@ -205,7 +218,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         default:
             // ⌘1–⌘6 jump to a chip. (A `where` on a multi-pattern case would only guard the last one.)
             let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6]
-            guard mods == .command, let i = digits.firstIndex(of: Int(e.keyCode)), let s = Scope(rawValue: i)
+            guard mods == .command, let i = digits.firstIndex(of: Int(e.keyCode)), let s = Scope.at(i)
             else { return false }
             model.setScope(s)
         }

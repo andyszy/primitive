@@ -1,5 +1,6 @@
 import AppKit
 import LightspeedCore
+import LightspeedEngine
 import SwiftUI
 
 struct LauncherView: View {
@@ -29,7 +30,7 @@ struct LauncherView: View {
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(.secondary)
             if model.mode != .global {
-                Text(model.mode == .chromeAddressBar ? "Current tab" : "New tab")
+                Text(model.mode.isAddressBar ? "Current tab" : "New tab")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -57,7 +58,7 @@ struct LauncherView: View {
                     waiting: s == .claude ? model.waitingCount : 0
                 )
                 .onTapGesture { model.setScope(s) }
-                .help("⌘\(s.rawValue + 1)")
+                .help("⌘\(s.id + 1)")
             }
             Spacer(minLength: 0)
         }
@@ -88,7 +89,8 @@ struct LauncherView: View {
                             .contentShape(Rectangle())
                             // Only a click changes the selection; hovering never does.
                             .onTapGesture {
-                                model.click(index, alternate: NSEvent.modifierFlags.contains(.command))
+                                let flags = NSEvent.modifierFlags
+                                model.click(index, key: flags.contains(.command) ? .command : flags.contains(.option) ? .option : .primary)
                             }
                     }
                 }
@@ -124,13 +126,13 @@ struct LauncherView: View {
     }
 
     private var footer: some View {
-        let sel = model.selectedRow?.item
+        let sel = model.selectedRow
         let resultCount = model.rows.filter { !$0.isSynthetic }.count
         let left: String =
             if model.query.isEmpty {
                 switch model.mode {
                 case .global: "Lightspeed"
-                case .chromeAddressBar: "Lightspeed · from ⌘L"
+                case .chromeAddressBar(_): "Lightspeed · from ⌘L"
                 case .chromeNewTab: "Lightspeed · from ⌘T"
                 }
             } else {
@@ -139,8 +141,9 @@ struct LauncherView: View {
         return HStack(spacing: 14) {
             Text(left).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             KeyHint(keys: ["↑", "↓"], label: "Move")
-            KeyHint(keys: ["↵"], label: sel.map(model.verb(for:)) ?? "Open")
-            KeyHint(keys: ["⌘↵"], label: sel.map(model.alternateVerb(for:)) ?? "New Window")
+            KeyHint(keys: ["↵"], label: sel.map(model.verbLabel) ?? "Open")
+            KeyHint(keys: ["⌘↵"], label: sel.map(model.alternateLabel) ?? "New Window")
+            if let sel, model.canReveal(sel) { KeyHint(keys: ["⌥↵"], label: "Reveal") }
             KeyHint(keys: ["⇥"], label: "Scope")
             KeyHint(keys: ["esc"], label: nil)
         }
@@ -232,7 +235,7 @@ private struct RowView: View {
             }
             if selected {
                 HStack(spacing: 5) {
-                    Text(model.verb(for: item))
+                    Text(model.verbLabel(row))
                     Text("↵")
                         .font(.system(size: 11))
                         .padding(.horizontal, 5).padding(.vertical, 1)
@@ -256,7 +259,7 @@ private struct RowView: View {
         case .app: "App"
         case .history: "History"
         case .bookmark: "Bookmark"
-        case .web: item.id.key == "ask-claude" ? "Ask" : "Web"
+        case .web: item.id.key == "ask" ? "Ask" : "Web"
         }
     }
 
@@ -278,10 +281,11 @@ private struct RowView: View {
 
     private var highlightedTitle: AttributedString {
         let title = item.title
-        guard !row.titleHighlights.isEmpty else { return AttributedString(title) }
+        let offsets = row.titleOffsets
+        guard !offsets.isEmpty else { return AttributedString(title) }
         let chars = Array(title)
         var marked = [Bool](repeating: false, count: chars.count)
-        for r in row.titleHighlights {
+        for r in offsets {
             for i in r where i >= 0 && i < chars.count { marked[i] = true }
         }
         var out = AttributedString()

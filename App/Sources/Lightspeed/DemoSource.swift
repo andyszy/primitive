@@ -62,13 +62,13 @@ final class DemoSource: Source, @unchecked Sendable {
         func window(_ key: String, _ title: String, app: String, bundle: String, _ min: Double) -> Item {
             Item(
                 id: ItemID(source: "demo", key: "window-" + key), kind: .window, title: title,
-                subtitle: app, keywords: [app], lastUsed: ago(min, now), isOpen: true, icon: .bundleID(bundle))
+                subtitle: app, keywords: [app], lastUsed: ago(min, now), isOpen: true, icon: .bundleID(bundle), bundleID: bundle)
         }
         func app(_ title: String, bundle: String, running: Bool, _ min: Double?, _ kw: [String] = []) -> Item {
             Item(
                 id: ItemID(source: "demo", key: "app-" + bundle), kind: .app, title: title,
                 subtitle: running ? "Running" : "Application", keywords: kw,
-                lastUsed: min.map { ago($0, now) }, isOpen: running, icon: .bundleID(bundle))
+                lastUsed: min.map { ago($0, now) }, isOpen: running, icon: .bundleID(bundle), bundleID: bundle)
         }
 
         return [

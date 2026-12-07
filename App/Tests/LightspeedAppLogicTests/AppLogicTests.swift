@@ -1,0 +1,79 @@
+import Foundation
+import LightspeedAppLogic
+import LightspeedCore
+import LightspeedEngine
+import Testing
+
+private func item(_ source: SourceID, _ key: String, _ kind: ItemKind, bundleID: String? = nil, url: String? = nil) -> Item {
+    Item(id: ItemID(source: source, key: key), kind: kind, title: key, url: url.flatMap(URL.init(string:)), bundleID: bundleID)
+}
+
+private func row(_ i: Item, _ verb: Verb = .switchTo) -> ResultRow {
+    ResultRow(item: i, tier: nil, titleMatchRanges: [], verb: verb)
+}
+
+@Suite struct ActionPlanTests {
+    let tab = item(.chrome, "t1", .tab, url: "https://example.com/a")
+    let session = item(.claude, "s1", .session)
+
+    @Test func enterActivatesForSwitchResumeOpen() {
+        for verb in [Verb.switchTo, .resume, .open, .switchToOpenTab] {
+            #expect(ActionPlanner.plan(verb: verb, item: tab, key: .primary, supported: [.activate]) == .perform(.activate))
+        }
+    }
+
+    @Test func urlVerbsOpenTheItemURL() {
+        let web = item(.web, "google", .web, url: "https://www.google.com/search?q=x")
+        for verb in [Verb.goInCurrentTab, .openInNewTab, .searchGoogle, .askClaude, .reload] {
+            #expect(ActionPlanner.plan(verb: verb, item: web, key: .primary, supported: []) == .openURL(web.url!))
+        }
+        let noURL = item(.web, "x", .web)
+        #expect(ActionPlanner.plan(verb: .searchGoogle, item: noURL, key: .primary, supported: []) == ActionPlan.none)
+    }
+
+    @Test func commandEnterPrefersStandalone() {
+        #expect(ActionPlanner.plan(verb: .switchTo, item: tab, key: .command, supported: [.activate, .openStandalone]) == .perform(.openStandalone))
+        // No standalone: falls back to the alternate verb.
+        #expect(ActionPlanner.plan(verb: .resume, item: session, key: .command, supported: [.activate, .revealInNativeNav]) == .perform(.activate))
+        #expect(ActionPlanner.plan(verb: .goInCurrentTab, item: tab, key: .command, supported: []) == .openURL(tab.url!))
+        #expect(ActionPlanner.alternate(of: .goInCurrentTab) == .openInNewTab)
+    }
+
+    @Test func optionEnterRevealsOnlyWhenSupported() {
+        #expect(ActionPlanner.plan(verb: .resume, item: session, key: .option, supported: [.activate, .revealInNativeNav]) == .perform(.revealInNativeNav))
+        #expect(ActionPlanner.plan(verb: .switchTo, item: tab, key: .option, supported: [.activate]) == ActionPlan.none)
+    }
+}
+
+@Suite struct RecentsDedupeTests {
+    let xcodeWindow = item(.windows, "1:1", .window, bundleID: "com.apple.dt.Xcode")
+    let xcodeApp = item(.apps, "xcode", .app, bundleID: "com.apple.dt.Xcode")
+    let safariApp = item(.apps, "safari", .app, bundleID: "com.apple.Safari")
+    let chromeWindow = item(.windows, "2:2", .window, bundleID: RecentsDedupe.chromeBundleID)
+    let chromeApp = item(.apps, "chrome", .app, bundleID: RecentsDedupe.chromeBundleID)
+    let claudeWindow = item(.windows, "3:3", .window, bundleID: RecentsDedupe.claudeBundleID)
+
+    private func ids(_ r: Results) -> [String] { r.rows.map(\.item.id.key) }
+
+    @Test func appHiddenWhenItsWindowIsListed() {
+        let r = Results(rows: [row(xcodeWindow), row(xcodeApp), row(safariApp)], counts: [:], selectedIndex: 1)
+        let out = RecentsDedupe.apply(r, hasTabs: false, hasSessions: false)
+        #expect(ids(out) == ["1:1", "safari"])
+    }
+
+    @Test func chromeAndClaudeWindowsHiddenOnlyWithTabsOrSessions() {
+        let r = Results(rows: [row(chromeWindow), row(claudeWindow), row(chromeApp)], counts: [:], selectedIndex: 0)
+        // No tabs or sessions: windows stay, so the Chrome app row goes.
+        #expect(ids(RecentsDedupe.apply(r, hasTabs: false, hasSessions: false)) == ["2:2", "3:3"])
+        // Tabs exist: the Chrome window goes, and with it no longer listed, the app row stays.
+        #expect(ids(RecentsDedupe.apply(r, hasTabs: true, hasSessions: false)) == ["3:3", "chrome"])
+        // Sessions exist: the Claude window goes.
+        #expect(ids(RecentsDedupe.apply(r, hasTabs: true, hasSessions: true)) == ["chrome"])
+    }
+
+    @Test func selectionFollowsTheSameRow() {
+        let r = Results(rows: [row(xcodeApp), row(xcodeWindow), row(safariApp)], counts: [:], selectedIndex: 2)
+        let out = RecentsDedupe.apply(r, hasTabs: false, hasSessions: false)
+        #expect(out.selectedRow?.item.id == safariApp.id)
+    }
+}

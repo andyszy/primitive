@@ -2,18 +2,45 @@
 import PackageDescription
 
 // Lightspeed app shell: menu bar agent, global hotkeys, the launcher panel and its SwiftUI UI.
-// Depends only on LightspeedCore. The real engine and sources plug in through Composition.swift.
+// The engine and sources are wired in Sources/Lightspeed/Composition.swift.
+// LightspeedAppLogic holds the pure, unit-tested pieces (verb -> action, recents de-duplication).
 let package = Package(
     name: "Lightspeed",
     platforms: [.macOS("27.0")],
     dependencies: [
-        .package(path: "../Packages/LightspeedCore")
+        .package(path: "../Packages/LightspeedCore"),
+        .package(path: "../Packages/LightspeedEngine"),
+        .package(path: "../Packages/ClaudeSource"),
+        .package(path: "../Packages/SystemSources"),
+        // ChromeSource: add `.package(path: "../Packages/ChromeSource")` here when it lands.
     ],
     targets: [
+        .target(
+            name: "LightspeedAppLogic",
+            dependencies: [
+                .product(name: "LightspeedCore", package: "LightspeedCore"),
+                .product(name: "LightspeedEngine", package: "LightspeedEngine"),
+            ],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
         .executableTarget(
             name: "Lightspeed",
-            dependencies: [.product(name: "LightspeedCore", package: "LightspeedCore")],
+            dependencies: [
+                "LightspeedAppLogic",
+                .product(name: "LightspeedCore", package: "LightspeedCore"),
+                .product(name: "LightspeedEngine", package: "LightspeedEngine"),
+                .product(name: "ClaudeSource", package: "ClaudeSource"),
+                .product(name: "SystemSources", package: "SystemSources"),
+            ],
             swiftSettings: [.swiftLanguageMode(.v5)]
-        )
+        ),
+        .testTarget(
+            name: "LightspeedAppLogicTests",
+            dependencies: [
+                "LightspeedAppLogic",
+                .product(name: "LightspeedCore", package: "LightspeedCore"),
+                .product(name: "LightspeedEngine", package: "LightspeedEngine"),
+            ]
+        ),
     ]
 )

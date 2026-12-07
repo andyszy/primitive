@@ -262,7 +262,7 @@ public final class WindowsSource: Source, @unchecked Sendable {
                     subtitle: app.localizedName,
                     keywords: app.bundleIdentifier.map { [$0] } ?? [],
                     lastUsed: mru.date(for: key), isOpen: true,
-                    icon: app.bundleURL.map { .appURL($0) } ?? .none))
+                    icon: app.bundleURL.map { .appURL($0) } ?? .none, bundleID: app.bundleIdentifier))
         }
         mru.retain(keys)
         registeredWindows = registeredWindows.filter { reg in found.contains { "\($0.pid):\($0.wid)" == reg } }

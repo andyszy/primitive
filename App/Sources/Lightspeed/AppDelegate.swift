@@ -1,4 +1,6 @@
 import AppKit
+import LightspeedAppLogic
+import LightspeedEngine
 import QuartzCore
 
 @MainActor
@@ -33,8 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Log.notice("launch pid=\(ProcessInfo.processInfo.processIdentifier) bundle=\(Bundle.main.bundlePath)")
 
-        registry = SourceRegistry(sources: Composition.makeSources())
-        model = LauncherViewModel(engine: Composition.makeEngine(), registry: registry)
+        registry = SourceRegistry(sources: Composition.makeSources(demo: CommandLine.arguments.contains("--demo")))
+        model = LauncherViewModel(registry: registry)
         panel = PanelController(model: model)
         registry.onChange = { [weak model] in model?.catalogChanged() }
         registry.start()
@@ -49,9 +51,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Permissions.logStatus()
         model.accessibilityNeeded = Permissions.accessibility != .granted
 
-        registerGlobalHotkey()
-        chromeTakeover = ChromeTakeover { [weak self] mode in self?.summon(mode, start: CACurrentMediaTime()) }
-        chromeTakeover.start()
+        // A --show-once run must not compete with a normal running copy for the hotkeys.
+        if !showOnce {
+            registerGlobalHotkey()
+            chromeTakeover = ChromeTakeover { [weak self] mode in self?.summon(mode, start: CACurrentMediaTime()) }
+            chromeTakeover.start()
+        }
 
         if showOnce { runShowOnce() }
         if requestPermissions { permissionWindow.show() }
@@ -93,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if panel.isVisible {
             // Same hotkey again toggles off. ⌘L twice should pass through to Chrome's own
             // address bar; for now it just closes Lightspeed (see open issues).
-            if mode == model.mode || mode == .global {
+            if mode.sameKind(as: model.mode) || mode == .global {
                 panel.hide()
                 return
             }
@@ -103,9 +108,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: debug
 
+    /// Counts and timings only: no titles, paths or URLs.
+    private func reportCounts() {
+        var lines: [String] = []
+        for (id, n) in registry.itemCounts() { lines.append("source \(id.rawValue): \(n.map(String.init) ?? "never published") items") }
+        let snap = registry.snapshot
+        lines.append("snapshot: \(snap.items.count) items, \(snap.mru.count) MRU ids, last build \(String(format: "%.2f", registry.lastBuildMillis)) ms off-main (\(registry.buildCount) builds)")
+        let t0 = CFAbsoluteTimeGetCurrent()
+        _ = Snapshot(items: snap.items, mru: snap.mru)
+        lines.append(String(format: "snapshot rebuild on demand: %.2f ms", (CFAbsoluteTimeGetCurrent() - t0) * 1000))
+        let now = Date()
+        for text in ["", "l", "light", "chrome", "term", "waiting", "github.com"] {
+            var times: [Double] = []
+            var result = Results(rows: [], counts: [:], selectedIndex: 0)
+            for _ in 0..<50 {
+                let a = CFAbsoluteTimeGetCurrent()
+                result = search(Query(text: text, scope: .all, mode: .global, now: now), in: snap)
+                times.append((CFAbsoluteTimeGetCurrent() - a) * 1000)
+            }
+            times.sort()
+            let counts = Scope.allCases.filter { $0 != .all }.map { "\($0.title.lowercased())=\(result.counts[$0] ?? 0)" }.joined(separator: " ")
+            lines.append(String(format: "search %-12@ median %.3f ms, max %.3f ms, %d rows (%@)",
+                                "\"\(text)\"" as NSString, times[times.count / 2], times.last!, result.rows.count, counts as NSString))
+        }
+        let deduped = RecentsDedupe.apply(search(Query(text: "", now: now), in: snap), hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
+        lines.append("recents after de-dup: \(deduped.rows.count) rows, selected index \(deduped.selectedIndex)")
+        lines.append("windows source needs accessibility: \(Composition.windowsSource?.needsAccessibility ?? false)")
+        for l in lines {
+            print("[show-once] " + l)
+            Log.notice("show-once: " + l)
+        }
+    }
+
     private func runShowOnce() {
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))  // let sources publish
+            // Let every source publish once (cold Claude load, app scan), then let the
+            // off-main Snapshot build land.
+            let deadline = Date().addingTimeInterval(8)
+            while !registry.allSourcesPublished, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .milliseconds(400))
+            reportCounts()
             for i in 0..<4 {
                 panel.show(mode: .global, start: CACurrentMediaTime(), takeKey: false)
                 let snapshot = i == 0 ? ProcessInfo.processInfo.environment["LIGHTSPEED_SNAPSHOT"] : nil
@@ -121,9 +163,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !l.isEmpty {
                 let warm = l.dropFirst()
                 let warmAvg = warm.isEmpty ? 0 : warm.reduce(0, +) / Double(warm.count)
-                Log.notice(String(format: "show-once: first %.1f ms, warm avg %.1f ms over %d (%@)", l[0], warmAvg, warm.count,
-                                  l.map { String(format: "%.1f", $0) }.joined(separator: ", ")))
+                let line = String(format: "show latency: first %.1f ms, warm avg %.1f ms over %d (%@)", l[0], warmAvg, warm.count,
+                                  l.map { String(format: "%.1f", $0) }.joined(separator: ", "))
+                print("[show-once] " + line)
+                Log.notice("show-once: " + line)
             }
+            fflush(stdout)
             NSApp.terminate(nil)
         }
     }

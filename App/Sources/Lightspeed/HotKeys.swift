@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import LightspeedEngine
 
 struct KeyCombo: Hashable, CustomStringConvertible {
     let keyCode: UInt32
@@ -126,7 +127,7 @@ final class ChromeTakeover {
     private func evaluate(frontmostBundleID: String?) {
         let want = isEnabled && frontmostBundleID == Self.chromeBundleID
         if want, ids.isEmpty {
-            for (combo, mode) in [(KeyCombo.commandL, SummonMode.chromeAddressBar), (.commandT, .chromeNewTab)] {
+            for (combo, mode) in [(KeyCombo.commandL, SummonMode.chromeAddressBar(currentURL: nil)), (.commandT, .chromeNewTab)] {
                 switch HotKeyCenter.shared.register(combo, action: { [weak self] in self?.summon(mode) }) {
                 case .success(let id): ids.append(id)
                 case .failure(let e): Log.error("chrome takeover: \(combo) failed: \(e)")
