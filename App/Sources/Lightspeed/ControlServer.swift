@@ -81,8 +81,49 @@ actor ControlCommands {
     private var opened: [Int: String] = [:]  // tab id -> profile id
     /// Looks up an item in the live catalog (for `dispatch test-tab`).
     private let findItem: @MainActor @Sendable (ItemID) -> Item?
+    /// For `close-test`: a source's current items, and the ⌘⌫ close path.
+    private let itemsOf: @MainActor @Sendable (SourceID) -> [Item]
+    private let closeItem: @MainActor @Sendable (Item) async throws -> Void
+    /// Pages `browser open` opened in this run (the only pages `close-test page` may close).
+    private var openedPages: [String] = []
 
-    init(findItem: @escaping @MainActor @Sendable (ItemID) -> Item?) { self.findItem = findItem }
+    init(
+        findItem: @escaping @MainActor @Sendable (ItemID) -> Item?,
+        itemsOf: @escaping @MainActor @Sendable (SourceID) -> [Item] = { _ in [] },
+        closeItem: @escaping @MainActor @Sendable (Item) async throws -> Void = { _ in }
+    ) {
+        self.findItem = findItem
+        self.itemsOf = itemsOf
+        self.closeItem = closeItem
+    }
+
+    /// `close-test chrome <tabId> | page | finder-window`: runs the ⌘⌫ close on a test item
+    /// only: a tab `chrome open` opened, a page `browser open` opened, or a Finder window on a
+    /// folder named `lightspeed-close-test…`.
+    private func closeTest(_ rest: [String]) async -> String {
+        var target: Item?
+        switch (rest.first, rest.count) {
+        case ("chrome", 2):
+            guard let tab = Int(rest[1]), let pid = opened[tab] else { return "error: not a tab `chrome open` opened in this run" }
+            target = await findItem(ItemID(source: .chrome, key: "\(pid):\(tab)"))
+            if target != nil { opened[tab] = nil }
+        case ("page", 1):
+            guard let page = openedPages.popLast() else { return "error: no page opened with `browser open` in this run" }
+            target = await itemsOf("browser").first { $0.id.key == page }
+        case ("finder-window", 1):
+            // Only a Finder window on a folder named lightspeed-close-test*.
+            target = await itemsOf(.windows).first { $0.bundleID == "com.apple.finder" && $0.title.hasPrefix("lightspeed-close-test") }
+        default:
+            return "error: usage: close-test chrome <tabId> | page | finder-window"
+        }
+        guard let target else { return "error: no such item in the catalog" }
+        do {
+            try await closeItem(target)
+            return "closed \(target.kind.rawValue) (\(target.id.source.rawValue))"
+        } catch {
+            return "error: \(error)"
+        }
+    }
 
     /// `dispatch test-tab <tabId> <instruction>`: the same dispatch ↵ makes in instruct mode
     /// (current dispatcher, auto-send and adoption included), for a tab `chrome open` opened.
@@ -119,6 +160,7 @@ actor ControlCommands {
         // chrome versions | where <tabId> | open <url> [--with <anchorTabId>] | group | ungroup | close | reload-helpers
         if args == ["dispatch", "status"] { return await MainActor.run { AdoptionWatcher.shared.statusText() } }
         if args.first == "dispatch", args.dropFirst().first == "test-tab" { return await testTab(Array(args.dropFirst())) }
+        if args.first == "close-test" { return await closeTest(Array(args.dropFirst())) }
         // browser status | close-all: Lightspeed's own pages (counts only).
         if args == ["browser", "status"] {
             return await MainActor.run {
@@ -129,7 +171,9 @@ actor ControlCommands {
         if args.count == 3, args[0] == "browser", args[1] == "open", let url = URL(string: args[2]),
             ["http", "https"].contains(url.scheme ?? "")
         {
-            return await MainActor.run { "opened=1 page=\(Browser.shared.open(url, activate: false).id.prefix(8))" }
+            let id = await MainActor.run { Browser.shared.open(url, activate: false).id }
+            openedPages.append(id)
+            return "opened=1 page=\(id.prefix(8))"
         }
         if args == ["browser", "close-all"] {
             return await MainActor.run {

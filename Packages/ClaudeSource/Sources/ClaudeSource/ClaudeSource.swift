@@ -82,7 +82,7 @@ public final class ClaudeSource: Source {
             return nil
         }
         switch (action, kind) {
-        case (.openStandalone, _):
+        case (.openStandalone, _), (.close, _):
             return nil
         case (_, .cowork):
             return URL(string: "claude://claude.ai/cowork/\(encoded)")

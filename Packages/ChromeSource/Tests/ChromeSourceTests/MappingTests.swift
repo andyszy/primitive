@@ -88,8 +88,8 @@ import Testing
         let tab = Item(id: ItemID(source: .chrome, key: "p:1"), kind: .tab, title: "t")
         let asTab = Item(id: ItemID(source: .chrome, key: "as:1:1"), kind: .tab, title: "t")
         let history = Item(id: ItemID(source: .chrome, key: "h:https://a.test/"), kind: .history, title: "h")
-        #expect(source.supportedActions(for: tab) == [.activate, .openStandalone, .revealInNativeNav])
-        #expect(source.supportedActions(for: asTab) == [.activate])
+        #expect(source.supportedActions(for: tab) == [.activate, .openStandalone, .revealInNativeNav, .close])
+        #expect(source.supportedActions(for: asTab) == [.activate, .close])
         #expect(source.supportedActions(for: history) == [.activate])
     }
 

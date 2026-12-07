@@ -175,7 +175,7 @@ struct LauncherView: View {
                 }
                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 KeyHint(keys: ["↵"], label: "Dispatch")
-                KeyHint(keys: ["esc"], label: "Back")
+                KeyHint(keys: ["esc"], label: nil)
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
@@ -189,6 +189,7 @@ struct LauncherView: View {
             if let sel, let l = model.commandLabel(sel) { KeyHint(keys: ["⌘↵"], label: l) }
             if let sel, let l = model.optionLabel(sel) { KeyHint(keys: ["⌥↵"], label: l) }
             if let sel, Instructable.accepts(sel.item) { KeyHint(keys: ["⇥"], label: "Instruct") }
+            if let sel, let l = model.closeLabel(sel) { KeyHint(keys: ["⌘⌫"], label: l) }
             KeyHint(keys: ["esc"], label: nil)
         }
         .font(.system(size: 12))

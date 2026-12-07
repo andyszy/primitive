@@ -84,7 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             takeover.start()
             self.takeover = takeover
             statusItem.takeover = takeover
-            let commands = ControlCommands { [weak self] id in self?.registry.items(of: .chrome).first { $0.id == id } }
+            let commands = ControlCommands(
+                findItem: { [weak self] id in self?.registry.items(of: .chrome).first { $0.id == id } },
+                itemsOf: { [weak self] source in self?.registry.items(of: source) ?? [] },
+                closeItem: { [weak self] item in try await self?.registry.close(item) })
             let control = ControlServer { args in await commands.run(args) }
             control.start()
             self.control = control

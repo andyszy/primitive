@@ -319,6 +319,8 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.move(1)
         case kVK_ANSI_P where mods == .control:
             model.move(-1)
+        case kVK_Delete where mods == .command:
+            model.closeSelected()
         case kVK_Tab:
             // ⇥ attaches an instruction to the selected row (scopes are ⌘1–⌘6 and the chips).
             if !mods.contains(.shift) { model.beginInstruction() }

@@ -90,9 +90,10 @@ public final class WindowsSource: Source, @unchecked Sendable {
         }
     }
 
-    public func supportedActions(for item: Item) -> [ActionKind] { [.activate] }
+    public func supportedActions(for item: Item) -> [ActionKind] { [.activate, .close] }
 
     public func perform(_ action: ActionKind, on item: Item) async throws {
+        if action == .close { return try await close(item) }
         guard action == .activate else { throw SourceError.unsupported(action) }
         let parts = item.id.key.split(separator: ":")
         guard parts.count == 2, let pidInt = Int32(parts[0]), let wid = UInt32(parts[1]) else {
@@ -121,6 +122,35 @@ public final class WindowsSource: Source, @unchecked Sendable {
                 if !app.activate() {
                     _ = app.activate(options: [.activateAllWindows])
                 }
+            }
+        }
+        schedule()
+    }
+
+    /// Presses the window's close button, as a click on it would (the app may ask to save).
+    private func close(_ item: Item) async throws {
+        let parts = item.id.key.split(separator: ":")
+        guard parts.count == 2, let pidInt = Int32(parts[0]), let wid = UInt32(parts[1]) else {
+            throw SourceError.itemNotFound(item.id)
+        }
+        guard AXIsProcessTrusted() else {
+            throw SourceError.permissionDenied("Accessibility access is required to close windows.")
+        }
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            queue.async { [self] in
+                guard let element = Self.axWindows(pid: pidInt).first(where: { Self.windowID($0) == wid }) else {
+                    cont.resume(throwing: SourceError.itemNotFound(item.id))
+                    return
+                }
+                var button: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &button) == .success,
+                    let button, CFGetTypeID(button) == AXUIElementGetTypeID()
+                else {
+                    cont.resume(throwing: SourceError.failed("This window has no close button."))
+                    return
+                }
+                let err = AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+                if err == .success { cont.resume() } else { cont.resume(throwing: SourceError.failed("Close failed (\(err.rawValue)).")) }
             }
         }
         schedule()

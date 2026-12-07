@@ -205,10 +205,11 @@ public final class ChromeSource: Source {
     public func refreshNow() async { await engine.refreshAppleScript() }
 
     public func supportedActions(for item: Item) -> [ActionKind] {
-        guard item.kind == .tab, case .extensionTab? = ChromeItemMapper.ref(forKey: item.id.key) else {
-            return [.activate]
+        switch ChromeItemMapper.ref(forKey: item.id.key) {
+        case .extensionTab? where item.kind == .tab: return [.activate, .openStandalone, .revealInNativeNav, .close]
+        case .appleScript?: return [.activate, .close]
+        default: return [.activate]
         }
-        return [.activate, .openStandalone, .revealInNativeNav]
     }
 
     public func perform(_ action: ActionKind, on item: Item) async throws {
@@ -477,8 +478,11 @@ public final class ChromeSource: Source {
                 try await openTab(url, active: true)
 
             case .appleScript(let windowId, let index):
-                guard action == .activate else { throw SourceError.unsupported(action) }
-                try await AppleScriptTabs.activate(windowId: windowId, index: index)
+                switch action {
+                case .activate: try await AppleScriptTabs.activate(windowId: windowId, index: index)
+                case .close: try await AppleScriptTabs.close(windowId: windowId, index: index)
+                default: throw SourceError.unsupported(action)
+                }
 
             case .extensionTab(let pid, let tabId):
                 let c = try connection(forProfile: pid)
@@ -486,6 +490,9 @@ public final class ChromeSource: Source {
                     throw SourceError.itemNotFound(item.id)
                 }
                 switch action {
+                case .close:
+                    _ = try await send(.closeTab(tabId: tabId), connection: c)
+                    return  // stays in the background: no activation
                 case .activate:
                     _ = try await send(.activateTab(tabId: tabId, windowId: tab.windowId), connection: c)
                 case .openStandalone:

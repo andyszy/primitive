@@ -159,6 +159,12 @@ final class SourceRegistry {
         sources[item.id.source]?.supportedActions(for: item) ?? []
     }
 
+    /// ⌘⌫. No MRU bump: the item is going away.
+    func close(_ item: Item) async throws {
+        guard let source = sources[item.id.source] else { throw SourceError.unsupported(.close) }
+        try await source.perform(.close, on: item)
+    }
+
     func perform(_ action: ActionKind, on item: Item) async throws {
         if !(item.kind == .web && item.id.source == .web) { bump(item.id) }
         if let source = sources[item.id.source] {

@@ -68,11 +68,20 @@ public final class AppsSource: Source, @unchecked Sendable {
         }
     }
 
-    public func supportedActions(for item: Item) -> [ActionKind] { [.activate] }
+    public func supportedActions(for item: Item) -> [ActionKind] { item.isOpen ? [.activate, .close] : [.activate] }
 
     public func perform(_ action: ActionKind, on item: Item) async throws {
-        guard action == .activate else { throw SourceError.unsupported(action) }
         guard case .appURL(let url) = item.icon else { throw SourceError.itemNotFound(item.id) }
+        if action == .close {
+            // Quit, as ⌘Q would: the app can still ask to save.
+            let quit = await MainActor.run { () -> Bool in
+                let running = NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.standardizedFileURL == url.standardizedFileURL }
+                return !running.isEmpty && running.map { $0.terminate() }.contains(true)
+            }
+            if !quit { throw SourceError.failed("The app isn't running or wouldn't quit.") }
+            return
+        }
+        guard action == .activate else { throw SourceError.unsupported(action) }
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
         do {

@@ -177,6 +177,7 @@ final class LauncherViewModel {
         if !preset.isNewSession {
             result.rows = BrowserRouting.relabel(result.rows, mode: mode, engine: Browser.engine, origin: origin)
         }
+        if !closing.isEmpty { result.rows.removeAll { closing.keys.contains($0.item.id) } }
         // Empty query: show the first few in the engine's order, and say how many more there are.
         if empty, !preset.isNewSession, result.rows.count > Self.recentsLimit {
             moreCount = result.rows.count - Self.recentsLimit
@@ -184,7 +185,7 @@ final class LauncherViewModel {
         } else {
             moreCount = 0
         }
-        rows = result.rows
+        rows = result.rows.filter { !closing.keys.contains($0.item.id) }
         counts = result.counts
         if let previous, let i = rows.firstIndex(where: { $0.id == previous }) {
             selectedIndex = i
@@ -304,6 +305,61 @@ final class LauncherViewModel {
         guard rows.indices.contains(index) else { return }
         selectedIndex = index
         activate(rows[index], key: key)
+    }
+
+    // MARK: ⌘⌫ close
+
+    /// Rows closed with ⌘⌫, hidden until their source drops them (or the close fails, or
+    /// `closeGrace` passes: an app that asked to save keeps its window, and the row returns).
+    @ObservationIgnored private var closing: [ItemID: Date] = [:]
+    static let closeGrace: TimeInterval = 5
+
+    func canClose(_ row: ResultRow) -> Bool {
+        !row.isSynthetic && registry.supportedActions(for: row.item).contains(.close)
+    }
+
+    /// The ⌘⌫ hint: what closing means for this row.
+    func closeLabel(_ row: ResultRow) -> String? {
+        guard canClose(row) else { return nil }
+        switch row.item.kind {
+        case .app: return "Quit"
+        case .session: return "Archive"
+        default: return "Close"
+        }
+    }
+
+    /// ⌘⌫: close the selected item where it lives (tab, window, page; quit an app). The panel
+    /// stays open with the next row selected, so several can go in a row.
+    func closeSelected() {
+        guard let row = selectedRow, canClose(row) else {
+            NSSound.beep()
+            return
+        }
+        let item = row.item
+        let now = Date()
+        closing = closing.filter { now.timeIntervalSince($0.value) < Self.closeGrace }
+        closing[item.id] = now
+        // Select the neighbour (next, else previous) before the row goes.
+        if selectedIndex + 1 < rows.count { selectedIndex += 1 } else if selectedIndex > 0 { selectedIndex -= 1 }
+        refresh(keepSelection: true)
+        Log.notice("close: \(item.kind.rawValue) on \(item.id.source.rawValue)")
+        Task {
+            do {
+                try await registry.close(item)
+            } catch {
+                Log.error("close on \(item.id) failed: \(error)")
+                closing[item.id] = nil
+                NSSound.beep()
+                refresh(keepSelection: true)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.closeGrace) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.closing[item.id] == now else { return }
+                self.closing[item.id] = nil
+                self.refresh(keepSelection: true)
+            }
+        }
     }
 
     private func activate(_ row: ResultRow, key: ActKey) {

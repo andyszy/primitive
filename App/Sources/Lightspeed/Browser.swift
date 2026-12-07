@@ -225,12 +225,19 @@ final class BrowserSource: Source, @unchecked Sendable {
 
     /// ⌘↵ (openStandalone) does the same as ↵ (pages are already standalone windows), so it
     /// isn't advertised: that keeps a misleading "New Window" hint out of the footer.
-    func supportedActions(for item: Item) -> [ActionKind] { [.activate] }
+    func supportedActions(for item: Item) -> [ActionKind] { [.activate, .close] }
 
     func perform(_ action: ActionKind, on item: Item) async throws {
         switch action {
         case .activate, .openStandalone:
             let ok = await MainActor.run { Browser.shared.activate(pageID: item.id.key) }
+            if !ok { throw SourceError.itemNotFound(item.id) }
+        case .close:
+            let ok = await MainActor.run { () -> Bool in
+                guard let page = Browser.shared.page(item.id.key) else { return false }
+                page.window.performClose(nil)
+                return true
+            }
             if !ok { throw SourceError.itemNotFound(item.id) }
         default:
             throw SourceError.unsupported(action)

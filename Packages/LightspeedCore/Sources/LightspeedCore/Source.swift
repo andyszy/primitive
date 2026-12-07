@@ -1,6 +1,6 @@
 import Foundation
 
-/// The three things you can do with any item.
+/// The things you can do with an item. A source lists the ones it supports per item.
 public enum ActionKind: String, Sendable, Codable, CaseIterable {
     /// Switch to it where it lives now (focus the window, select the tab, open the session).
     case activate
@@ -8,6 +8,9 @@ public enum ActionKind: String, Sendable, Codable, CaseIterable {
     case openStandalone
     /// Show it inside its app's own navigation (Claude's sidebar, Chrome's tab strip).
     case revealInNativeNav
+    /// Close it, in whatever way fits its app: close the tab or window, quit the app,
+    /// archive the session. Rows with nothing like that don't list it.
+    case close
 }
 
 public enum SourceError: Error, Sendable, Equatable {

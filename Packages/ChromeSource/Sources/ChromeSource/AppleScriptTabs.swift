@@ -63,6 +63,17 @@ public enum AppleScriptTabs {
             """)
     }
 
+    /// Closes one tab without bringing Chrome forward.
+    public static func close(windowId: Int, index: Int) async throws {
+        guard isChromeRunning else { throw ChromeSourceError.chromeNotRunning }
+        try await run(
+            """
+            tell application id "com.google.Chrome"
+                close tab \(index) of (first window whose id is \(windowId))
+            end tell
+            """)
+    }
+
     /// The front window's active tab.
     public static func frontTab() async throws -> (title: String, url: String)? {
         guard isChromeRunning else { return nil }
