@@ -105,7 +105,7 @@ Tick all three certifications:
 Lightspeed Helper does nothing on its own. It is the Chrome half of Lightspeed, a free launcher for macOS, and it needs that app running on the same Mac. Everything it sends goes to the app over Chrome native messaging (host name: dev.lightspeed.chrome). It makes no network requests.
 
 To test:
-1. Download and open the free Lightspeed app: https://github.com/andyszy/lightspeed
+1. Download and open the free Lightspeed app: https://github.com/andyszy/primitive
 2. Open Lightspeed once. It installs the small native messaging host file that lets Chrome reach it.
 3. Install this extension and open its options page. It should say "Connected to Lightspeed."
 4. Open Lightspeed's search window (its menu bar icon shows "Chrome: connected"), type part of an open tab's title and press Return. Chrome switches to that tab.
