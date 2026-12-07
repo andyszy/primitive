@@ -417,6 +417,7 @@ h1.morph .ch .lat{opacity:0;filter:blur(3px)}
 h1.morph .ch .ph{opacity:.9}
 h1.morph.go .ch .lat{opacity:1;filter:none;transition:opacity .38s ease,filter .38s ease;transition-delay:var(--d)}
 h1.morph.go .ch .ph{opacity:0;transition:opacity .3s ease;transition-delay:var(--d)}
+.steps code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--ground2);padding:.1em .35em;border-radius:5px}
 </style>
 </head>
 <body>
@@ -432,7 +433,6 @@ h1.morph.go .ch .ph{opacity:0;transition:opacity .3s ease;transition-delay:var(-
       <a class="hide-sm" href="#keys">Keys</a>
       <a class="hide-sm" href="#privacy">Privacy</a>
       <a class="hide-sm" href="#about">About</a>
-      <a href="https://github.com/andyszy/primitive">GitHub</a>
       <a href="#download">Download</a>
     </nav>
   </header>
@@ -442,8 +442,7 @@ h1.morph.go .ch .ph{opacity:0;transition:opacity .3s ease;transition-delay:var(-
       <h1>One box to go <i>anywhere</i><br>on your Mac</h1>
       <p class="lede"><b>Aleph is an omni-omnibox.</b> It takes over from Chrome's address bar, Claude's chat box, your row of tabs and the session lists down the left side of Claude and ChatGPT, and it works with your existing muscle memory.</p>
       <div class="cta">
-        <a class="btn primary" href="#download"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5L8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a>
-        <a class="btn ghost" href="https://github.com/andyszy/primitive">View on GitHub</a>
+        <a class="btn primary" href="/download"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5L8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a>
       </div>
       <div class="fine">Free and open source (MIT). Requires macOS 27.</div>
     </div>
@@ -578,27 +577,27 @@ $ <span class="d">▍</span></pre>
         <ol class="steps">
           <li>
             <h3>Download the app</h3>
-            <a class="btn primary" href="#download"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5L8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a>
+            <a class="btn primary" href="/download"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5L8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a>
             <p>Requires macOS 27. On first launch it asks you to turn on Device Control and Data Access, which macOS requires before any app can see your windows and switch between them.</p>
           </li>
           <li>
             <h3>Add the Chrome helper</h3>
-            <a class="btn ghost" href="#chrome-web-store">Get it from the Chrome Web Store</a>
-            <p>A small extension from the Chrome Web Store that lets Aleph list, switch and close your tabs in every profile.</p>
+            <a class="btn ghost" href="/chrome-helper">Download the Chrome helper</a>
+            <p>A small extension that lets Aleph list, switch and close your tabs in every profile. It isn't in the Chrome Web Store yet, so for now you add it by hand: unzip it somewhere you'll keep it, open <code>chrome://extensions</code>, turn on Developer mode, click Load unpacked and choose the Primitive Helper folder.</p>
           </li>
         </ol>
       </div>
       <div class="card" id="source">
         <h3>Open source</h3>
-        <p>Aleph is MIT-licensed, and all of the code is on <a href="https://github.com/andyszy/primitive">GitHub</a>. If something about the privacy section above sounds too good, you can check it yourself.</p>
-        <p>Bug reports and pull requests are welcome.</p>
+        <p>Aleph is MIT-licensed, and the code goes up on GitHub soon. If something about the privacy section above sounds too good, you'll be able to check it yourself.</p>
+        <p>Found a bug? Tell Andy.</p>
       </div>
     </div>
   </section>
 
   <section id="about">
     <div class="about">
-      <img src="/aleph-mark-256.png" width="150" height="150" alt="Aleph app icon: a cream Phoenician aleph pointing right on a terracotta rounded square">
+      <img src="/aleph-mark-256.png" width="150" height="150" alt="Aleph app icon: a white Phoenician aleph on an orange rounded square">
       <div>
         <h2>Why aleph</h2>
         <p class="first">The name comes from the first letter of the Phoenician alphabet, the ancestor of our A and the Greek alpha, and the icon is that letter turned to point forward. Language is the oldest tool people have for thinking and getting things done, and now that AI understands it, you can run your whole computer by typing what you want. Aleph is a primitive for your Mac.</p>
@@ -613,7 +612,6 @@ $ <span class="d">▍</span></pre>
 <footer>
   <div class="wrap">
     <span>MIT License</span>
-    <a href="https://github.com/andyszy/primitive">GitHub</a>
     <a href="#privacy">Privacy</a>
     <span class="sp"></span>
     <span>Not affiliated with Anthropic, OpenAI, GitHub or Google.</span>
