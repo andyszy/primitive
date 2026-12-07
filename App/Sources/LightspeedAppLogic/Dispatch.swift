@@ -114,14 +114,15 @@ public enum DispatchPrompt {
             "",
         ]
         let find = c.chromeTabID != nil
-            ? "Find the tab with id \(tabID)."
-            : "The tab id is unknown, so find the tab by its exact URL, then by its title."
-        lines.append(
-            "Use the Claude in Chrome tools to work on this tab. \(find) "
-                + "Several Chrome profiles may be connected, and each one appears as a separate browser: "
-                + "if the tab isn't in the first browser, check each of the others before concluding it's missing. "
-                + (c.chromeTabID != nil ? "If no tab has that id, match by exact URL, then by title. " : "")
-                + "Act on the existing tab rather than opening a duplicate, unless the tab is truly gone.")
+            ? "by tab id \(tabID) (the same id Chrome's AppleScript reports), else by exact URL, else by title"
+            : "by exact URL, else by title (the tab id is unknown)"
+        lines += [
+            "This is a tab the user already has open. Work on that exact tab.",
+            "",
+            "1. If the Control Chrome tools (mcp__Control_Chrome__*) are available, use them: list the tabs, find this one \(find), and act on it in place.",
+            "2. Otherwise use Claude in Chrome. It can only use tabs in its own tab group, so open the same URL in a new tab there and work on that copy, in the browser whose profile matches the one above. In your reply, say that you worked on a copy and that the original tab's unsaved state (scroll position, form input) didn't carry over.",
+            "3. Don't close or navigate the user's original tab unless the instruction asks for it.",
+        ]
         return lines.joined(separator: "\n")
     }
 
@@ -131,7 +132,7 @@ public enum DispatchPrompt {
         return [
             "Target: Chrome tab id \(tabID), window \(c.chromeWindowID.map(String.init) ?? "unknown"), profile \(c.chromeProfileLabel ?? "unknown")",
             "URL: \(item.url?.absoluteString ?? "unknown")",
-            "Use Claude in Chrome; check every connected browser for the tab id, else match exact URL, then title; use the existing tab.",
+            "It's already open. With Control Chrome tools, find it (id, else exact URL, else title) and act in place. Otherwise open the URL in a new Claude in Chrome tab (matching profile), work on the copy, and say so. Don't close or navigate the original unless asked.",
         ].joined(separator: "\n")
     }
 

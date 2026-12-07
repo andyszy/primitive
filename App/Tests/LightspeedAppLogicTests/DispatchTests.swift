@@ -17,11 +17,19 @@ import Testing
         #expect(r.kind == .newSession)
         #expect(r.prompt.hasPrefix("Approve this PR\n\nTarget\n"))
         for line in ["- Chrome tab id: 42", "- Window id: 9", "- URL: https://github.com/x/y/pull/7",
-                     "- Title: Pull request 7", "- Chrome profile: Work", "Claude in Chrome tools",
-                     "Find the tab with id 42.", "check each of the others", "match by exact URL, then by title",
-                     "rather than opening a duplicate"] {
+                     "- Title: Pull request 7", "- Chrome profile: Work", "already has open",
+                     "1. If the Control Chrome tools", "by tab id 42", "else by exact URL, else by title", "act on it in place",
+                     "2. Otherwise use Claude in Chrome", "only use tabs in its own tab group", "open the same URL in a new tab",
+                     "whose profile matches", "say that you worked on a copy",
+                     "3. Don't close or navigate the user's original tab"] {
             #expect(r.prompt.contains(line), "missing: \(line)")
         }
+        // The steps come in order, and the old "check every browser" advice is gone.
+        let p = r.prompt
+        let i1 = p.range(of: "1. If the Control Chrome")!.lowerBound, i2 = p.range(of: "2. Otherwise")!.lowerBound
+        let i3 = p.range(of: "3. Don't close")!.lowerBound
+        #expect(i1 < i2 && i2 < i3)
+        #expect(!p.contains("check each of the others") && !p.contains("Find the tab with id"))
     }
 
     @Test func appleScriptTabSaysUnknownID() {
@@ -31,8 +39,8 @@ import Testing
         let r = DispatchRequest(target: asTab, instruction: "Summarise", context: DispatchContext(chromeWindowID: k.windowID))
         #expect(r.prompt.contains("- Chrome tab id: unknown"))
         #expect(r.prompt.contains("- Window id: 77"))
-        #expect(r.prompt.contains("find the tab by its exact URL, then by its title"))
-        #expect(!r.prompt.contains("If no tab has that id"))
+        #expect(r.prompt.contains("by exact URL, else by title (the tab id is unknown)"))
+        #expect(!r.prompt.contains("by tab id"))
         let ext = ChromeTabKey.parse("abc-def:42")
         #expect(ext.profileID == "abc-def" && ext.tabID == 42)
     }
@@ -72,14 +80,21 @@ import Testing
 
     @Test func longPromptShortensGuidanceNeverTheInstruction() throws {
         // Long enough that instruction + full guidance overflows, but instruction + compact fits.
-        let full = DispatchRequest(target: tab, instruction: "", context: DispatchContext(chromeTabID: 42))
-        let guidance = full.prompt.count
-        let instruction = String(repeating: "word ", count: (ClaudeAppLink.maxEncodedQuery - guidance / 2) / 7)
+        // Sized so instruction + full guidance overflows the cap but instruction + compact fits.
+        let ctx = DispatchContext(chromeTabID: 42)
+        let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!.count }
+        let fullG = enc(DispatchRequest(target: tab, instruction: "", context: ctx).prompt)
+        let compactG = enc(DispatchPrompt.compose(target: tab, instruction: "", context: ctx, compact: true).1)
+        #expect(compactG < fullG)
+        let room = ClaudeAppLink.maxEncodedQuery - (fullG + compactG) / 2
+        let instruction = String(repeating: "word ", count: room / enc("word "))
         let r = DispatchRequest(target: tab, instruction: instruction, context: DispatchContext(chromeTabID: 42))
         let (url, prompt, compacted) = ClaudeAppLink.url(for: r)
         #expect(compacted)
         #expect(prompt.hasPrefix(instruction))
         #expect(prompt.count < r.prompt.count && prompt.contains("Chrome tab id 42"))
+        #expect(prompt.contains("Control Chrome") && prompt.contains("work on the copy") && prompt.contains("Don't close or navigate"))
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)!.percentEncodedQuery!.count <= ClaudeAppLink.maxEncodedQuery + 2)
         let q = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value)
         #expect(q == prompt)
     }

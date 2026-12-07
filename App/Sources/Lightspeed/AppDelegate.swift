@@ -251,6 +251,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let chrome = ChromeIntegration.source {
                 let d = await chrome.diagnostics()
                 let withIcon = registry.items(of: .chrome).filter { chrome.faviconURL(for: $0) != nil }.count
+                // Do the extension's tab ids equal AppleScript's `id of tab`? Counts only.
+                let extIDs = Set(registry.items(of: .chrome).filter { $0.kind == .tab }.compactMap { ChromeTabKey.parse($0.id.key).tabID })
+                var asIDs = Set<Int>()
+                if let out = NSAppleScript(source: "tell application \"Google Chrome\" to get id of every tab of every window")?.executeAndReturnError(nil) {
+                    func walk(_ d: NSAppleEventDescriptor) {
+                        if d.numberOfItems > 0 { for i in 1...d.numberOfItems { if let c = d.atIndex(i) { walk(c) } } }
+                        else if let n = Int(d.stringValue ?? "") { asIDs.insert(n) }
+                    }
+                    walk(out)
+                }
+                let idLine = "chrome: tab ids extension=\(extIDs.count) appleScript=\(asIDs.count) matching=\(extIDs.intersection(asIDs).count)"
+                print("[show-once] " + idLine)
+                Log.notice("show-once: " + idLine)
                 let line = "chrome: extension path connected profiles=\(chrome.connectedProfiles.count) tabs via extension=\(d.tabs) history=\(d.history) bookmarks=\(d.bookmarks) rows with a favicon URL=\(withIcon) favicons resolved=\(FaviconLoader.shared.resolvedCount)"
                 print("[show-once] " + line)
                 Log.notice("show-once: " + line)
