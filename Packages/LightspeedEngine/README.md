@@ -48,7 +48,10 @@ sentences or the code is wrong.
     scheme (`https://`, `chrome://`), `localhost`, an IPv4 address, or a dotted host ending in a
     two-letter country code or a common ending such as `.com`, `.app`, `.dev` or `.school`, with an
     optional port and path. Without a scheme, `https://` is added, or `http://` for localhost and IP
-    addresses.
+    addresses. Open tabs on that address come before it, so Enter goes to the tab you already have:
+    the most recent tab on that exact URL, or for a bare host every open tab on that host (gmail.com
+    counts as mail.google.com), then other open tabs whose title or address matches the text, five
+    tabs at most. The Web scope has no tabs, so there the "Open …" row stays first.
 12. Any non-empty query ends with two rows: "Ask Claude: …" (opening
     `claude://claude.ai/new?q=…`) and then "Search Google for …". The query is percent-encoded in
     both, so `&`, `#` and spaces arrive intact.

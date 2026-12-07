@@ -168,12 +168,30 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
     }
 
     // 3. Synthetic rows that lead (rule 5, rule 6).
+    //    Typing an address puts the open tabs it matches first, so Enter goes to the tab you already
+    //    have instead of opening a duplicate: the tab on that URL or host, then other open tabs whose
+    //    title or address contains the text ("gmail.com" finds Gmail tabs on mail.google.com).
     var lead: [ResultRow] = []
-    var switchTab: Int?
+    var leadTabs = Set<Int>()
     if let url = URLText.detect(text) {
-        if mode == .chromeNewTab, query.scope == .all || query.scope == .tabs, let tab = openTab(matching: url, index) {
-            switchTab = tab
-            lead.append(ResultRow(item: index.items[tab], tier: nil, titleMatchRanges: [], verb: .switchToOpenTab))
+        if query.scope == .all || query.scope == .tabs {
+            var tabs = openTabs(matching: url, index)
+            let matching = visible
+                .filter { h in
+                    let item = index.items[hitIndex[h]]
+                    return item.kind == .tab && item.isOpen && hitTier[h] > .fuzzy
+                }
+                .map { hitIndex[$0] }
+                .sorted { index.rank[$0] < index.rank[$1] }
+            for i in matching where tabs.count < maxLeadTabs && !tabs.contains(i) { tabs.append(i) }
+            let tabVerb: Verb = mode == .chromeNewTab ? .switchToOpenTab : .switchTo
+            for i in tabs {
+                leadTabs.insert(i)
+                var hl: [Int]? = []
+                let tier = Matcher.match(index.prepared[i], q, highlights: &hl)
+                let item = index.items[i]
+                lead.append(ResultRow(item: item, tier: tier, titleMatchRanges: ranges(hl ?? [], in: item.title), verb: tabVerb))
+            }
         }
         lead.append(openURLRow(text: text, url: url, mode: mode))
     }
@@ -187,7 +205,7 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
     keys.reserveCapacity(visible.count)
     for h in visible {
         let i = hitIndex[h]
-        if i == switchTab { continue }
+        if leadTabs.contains(i) { continue }
         var band = 2 + 2 * UInt64(MatchTier.titlePrefix.rawValue - hitTier[h].rawValue)
         var score: UInt64 = 0
         var picked = hitPicked[h]
@@ -231,6 +249,9 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
 /// Most history or bookmark rows rule 23 lets into the global All scope.
 let maxAdmittedSites = 3
 
+/// Most open tabs a typed address lifts above the "Open …" row.
+let maxLeadTabs = 5
+
 /// A score as 16 bits that sort higher scores first.
 private func scoreBits(_ x: Double) -> UInt64 {
     0xFFFF - UInt64(min(65535, max(0, (x * 256).rounded())))
@@ -239,22 +260,27 @@ private func scoreBits(_ x: Double) -> UInt64 {
 /// Tabs, history, bookmarks and web rows: what Chrome modes put first within a tier.
 private func isWebish(_ kind: ItemKind) -> Bool { kind == .tab || isWebKind(kind) }
 
-/// The most recent open tab showing `url`: an exact match (ignoring scheme, "www." and trailing
-/// slashes) wins; if the typed URL has no path, a tab on the same host also counts.
-private func openTab(matching url: URL, _ index: SnapshotIndex) -> Int? {
+/// Hosts that send you somewhere else, so typing one finds tabs on the other.
+private let hostAliases: [String: String] = ["gmail.com": "mail.google.com"]
+
+/// Open tabs showing `url`, most recent first: the most recent exact match (ignoring scheme,
+/// "www." and trailing slashes) if there is one; otherwise, when the typed URL has no path, the
+/// tabs on that host (or the host it redirects to, such as gmail.com to mail.google.com).
+private func openTabs(matching url: URL, _ index: SnapshotIndex) -> [Int] {
     let typed = URLText.key(url.absoluteString)
     let typedHost = URLText.host(ofKey: typed)
     let hostOnly = typedHost.count == typed.count
-    var exact: Int?
-    var sameHost: Int?
+    var hosts: Set<String> = [String(typedHost)]
+    if let alias = hostAliases[String(typedHost)] { hosts.insert(alias) }
+    var sameHost: [Int] = []
     for i in index.byRank {  // most recent first
         let item = index.items[i]
         guard item.kind == .tab, item.isOpen, item.url != nil else { continue }
         let p = index.prepared[i]
-        if exact == nil && p.urlKeyText == typed { exact = i; break }
-        if sameHost == nil && hostOnly && p.hostKeyText == typedHost { sameHost = i }
+        if p.urlKeyText == typed { return [i] }
+        if hostOnly && hosts.contains(String(p.hostKeyText)) { sameHost.append(i) }
     }
-    return exact ?? sameHost
+    return sameHost
 }
 
 // MARK: - Rows

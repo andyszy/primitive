@@ -216,9 +216,14 @@ import Testing
     @Test func urlRowFirstAskAndGoogleLast() {
         let f = Fixture.sketch
         let r = run("github.com", f.snapshot)
-        #expect(r.rows.first?.item.title == "Open github.com")
-        #expect(r.rows.first?.verb == .open)
-        #expect(r.rows.first?.item.url?.absoluteString == "https://github.com")
+        // Open github.com tabs come first (rule 11), then the "Open …" row.
+        let open = r.rows.firstIndex { $0.item.id.key == "open" }!
+        #expect(r.rows[..<open].allSatisfy { $0.item.kind == .tab && $0.verb == .switchTo })
+        #expect(r.rows[open].item.title == "Open github.com")
+        #expect(r.rows[open].verb == .open)
+        #expect(r.rows[open].item.url?.absoluteString == "https://github.com")
+        // With the Web scope there are no tabs, so it is first.
+        #expect(run("github.com", f.snapshot, scope: .web).rows.first?.item.title == "Open github.com")
         #expect(r.rows.count > 3)
         #expect(r.rows[r.rows.count - 2].verb == .askClaude)
         #expect(r.rows.last?.verb == .searchGoogle)
@@ -287,8 +292,11 @@ import Testing
         let r = run("news.ycombinator.com", f.snapshot, mode: .chromeNewTab)
         #expect(r.rows[0].verb == .switchToOpenTab)
         #expect(r.rows[0].item.title == "Hacker News")
-        #expect(r.rows[1].verb == .openInNewTab)
-        #expect(r.rows[1].item.title == "Open news.ycombinator.com in new tab")
+        // Other open tabs whose address starts with the text follow, then "Open …".
+        let open = r.rows.firstIndex { $0.item.id.key == "open" }!
+        #expect(r.rows[1..<open].allSatisfy { $0.item.kind == .tab && $0.verb == .switchToOpenTab })
+        #expect(r.rows[open].verb == .openInNewTab)
+        #expect(r.rows[open].item.title == "Open news.ycombinator.com in new tab")
         #expect(r.rows.filter { $0.item.id == r.rows[0].item.id }.count == 1)  // not repeated below
         #expect(r.selectedIndex == 0)
 
@@ -300,8 +308,24 @@ import Testing
         #expect(exact.rows[0].item.title == "Show HN: A keyboard-first window switcher for macOS")
         // A path that no tab has: no switch row.
         #expect(run("news.ycombinator.com/newest", f.snapshot, mode: .chromeNewTab).rows[0].verb == .openInNewTab)
-        // Global mode never offers the switch row.
-        #expect(run("news.ycombinator.com", f.snapshot).rows[0].verb == .open)
+        // The global panel puts the open tab first too.
+        let global = run("news.ycombinator.com", f.snapshot)
+        #expect(global.rows[0].item.title == "Hacker News")
+        #expect(global.rows[0].verb == .switchTo)
+    }
+
+    @Test func typingAnAddressListsTheOpenTabsOnItFirst() {
+        for mode in [SummonMode.global, .chromeNewTab] {
+            let r = run("gmail.com", f.snapshot, mode: mode)
+            // Both Gmail tabs (on mail.google.com, where gmail.com redirects), most recent first,
+            // then the "Open …" row, then everything else.
+            #expect(r.rows[0].item.title == "Inbox (3) - andy@lightspeed.app - Gmail")
+            #expect(r.rows[1].item.title == "Inbox (12) - Gmail")
+            #expect(r.rows[2].item.id.key == "open")
+            #expect(r.selectedIndex == 0)
+            #expect(r.rows.filter { $0.item.kind == .tab && $0.item.title.hasSuffix("Gmail") }.count == 2)
+        }
+        #expect(run("gmail.com", f.snapshot, scope: .web).rows[0].item.id.key == "open")
     }
 }
 
