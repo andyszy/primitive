@@ -80,7 +80,8 @@ actor ControlCommands {
 
     func run(_ args: [String]) async -> String {
         // chrome versions | where <tabId> | open <url> [--with <anchorTabId>] | group | ungroup | close | reload-helpers
-        guard args.first == "chrome" else { return "error: unknown command (try: chrome versions)" }
+        if args == ["dispatch", "status"] { return await MainActor.run { AdoptionWatcher.shared.statusText() } }
+        guard args.first == "chrome" else { return "error: unknown command (try: chrome versions, dispatch status)" }
         guard let chrome = Composition.chromeSource else { return "error: Chrome source not running" }
         let rest = Array(args.dropFirst())
         // Stable numbering (by profile id), since labels can repeat ("Chrome") and the

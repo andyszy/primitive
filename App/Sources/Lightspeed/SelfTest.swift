@@ -33,6 +33,7 @@ final class SelfTest {
             await body()
             await claudeModeSteps()
             await instructSteps()
+            await adoptionSteps()
             await chromeSteps()
             let line = "\(failures == 0 ? "PASS" : "FAIL") self-test: \(passes) passed, \(failures) failed, \(ms(since: started)) total"
             report(line)
@@ -351,13 +352,15 @@ final class SelfTest {
         defer { try? FileManager.default.removeItem(at: outbox) }
         // The real claude:// link is never opened here: the opener only records it.
         let opened = OpenedURLs()
+        // Records adoption watches instead of watching real Chrome.
+        let fakeAdoption = FakeAdoption()
         var openFails = false
         model.makeDispatcher = {
             let fail = openFails
             return ClaudeAppDispatcher(outbox: outbox, open: { url in
                 if fail { throw DispatchError("Couldn't open Claude (self-test).") }
                 opened.append(url)
-            }, sender: nil)
+            }, sender: nil, adoption: fakeAdoption)
         }
         model.dispatchStore = DispatchStore(directory: outbox)
         var last: (DispatchRequest, Result<DispatchReceipt, any Error>)?
@@ -423,8 +426,12 @@ final class SelfTest {
             let q = comps?.queryItems?.first { $0.name == "q" }?.value
             let urlOK = opened.count == 1 && url?.scheme == "claude" && url?.host() == "code" && url?.path() == "/new"
                 && comps?.queryItems?.count == 1 && q != nil && q == last?.0.prompt
-            detail += " urlShape=\(urlOK) opened=\(opened.count)"
-            check("↵ opens a new Claude session with the prompt", t, emptyIgnored && ok && urlOK, detail)
+            let tabKey = ChromeTabKey.parse(tab.id.key)
+            // An extension tab starts one adoption watch (before the link opens); an AppleScript tab none.
+            let adoptOK = tabKey.tabID == nil ? fakeAdoption.watched.isEmpty
+                : (fakeAdoption.watched.count == 1 && fakeAdoption.watched.first?.tab == tabKey.tabID && fakeAdoption.watched.first?.profile == tabKey.profileID)
+            detail += " urlShape=\(urlOK) opened=\(opened.count) adoptionWatch=\(adoptOK)"
+            check("↵ opens a new Claude session with the prompt", t, emptyIgnored && ok && urlOK && adoptOK, detail)
 
             // A failed open keeps the panel up with the error in the footer.
             t = CACurrentMediaTime()
@@ -488,6 +495,44 @@ final class SelfTest {
         check("⇥ on a web row does nothing", t, isWeb && !model.isInstructing && model.query == "zzzzqq", "")
         type("")
         panel.hide()
+    }
+
+    // MARK: tab adoption (fake snapshots; no real group moves)
+
+    private func adoptionSteps() async {
+        let t = CACurrentMediaTime()
+        let box = FakeMembership()
+        let moves = FakeMoves()
+        let w = AdoptionWatcher(
+            membership: { await box.get() },
+            group: { pid, tab, anchor in await moves.add(pid, tab, anchor); return 9 },
+            window: 1.0, pollInterval: .milliseconds(50))
+        var lines: [String] = []
+        w.onOutcome = { lines.append($0) }
+        await box.set(["p": [TabGroupInfo(tabId: 10, groupId: -1), TabGroupInfo(tabId: 11, groupId: 5)]])
+        await w.watch(profileID: "p", tabId: 10)
+        try? await Task.sleep(for: .milliseconds(200))
+        let quietBefore = await moves.calls.isEmpty && w.pendingCount == 1
+        await box.set(["p": [TabGroupInfo(tabId: 10, groupId: -1), TabGroupInfo(tabId: 11, groupId: 5), TabGroupInfo(tabId: 20, groupId: 9)]])
+        _ = await waitUntil(2) { !lines.isEmpty }
+        let calls = await moves.calls
+        let adopted = calls.count == 1 && calls.first?.0 == "p" && calls.first?.1 == 10 && calls.first?.2 == 20 && w.pendingCount == 0
+        check("adoption: a new group in the tab's profile pulls the tab in once", t, quietBefore && adopted,
+              "quietBefore=\(quietBefore) moves=\(calls.count) pending=\(w.pendingCount)")
+
+        let t2 = CACurrentMediaTime()
+        lines = []
+        await w.watch(profileID: "p", tabId: 11)
+        _ = await waitUntil(3) { !lines.isEmpty }
+        let timedOut = lines.first?.contains("no new group") == true
+        await w.watch(profileID: "p", tabId: 10)
+        lines = []
+        await box.set(["p": [TabGroupInfo(tabId: 11, groupId: 5)]])
+        _ = await waitUntil(2) { !lines.isEmpty }
+        let closed = lines.first?.contains("tab closed") == true
+        let movesAfter = await moves.calls.count
+        check("adoption: stops on timeout and when the tab closes, without moving anything", t2,
+              timedOut && closed && movesAfter == 1 && w.pendingCount == 0, "timedOut=\(timedOut) closed=\(closed) moves=\(movesAfter)")
     }
 
     // MARK: Claude ⌘L / ⌘T (rows and URLs only; no claude:// link is opened)
@@ -703,4 +748,21 @@ final class OpenedURLs: @unchecked Sendable {
     func append(_ url: URL) { lock.withLock { urls.append(url) } }
     var last: URL? { lock.withLock { urls.last } }
     var count: Int { lock.withLock { urls.count } }
+}
+
+@MainActor final class FakeAdoption: AdoptionStarting {
+    private(set) var watched: [(profile: String, tab: Int)] = []
+    func watch(profileID: String, tabId: Int) async { watched.append((profileID, tabId)) }
+    func cancel(tabId: Int) { watched.removeAll { $0.tab == tabId } }
+}
+
+actor FakeMembership {
+    private var value: [String: [TabGroupInfo]] = [:]
+    func set(_ v: [String: [TabGroupInfo]]) { value = v }
+    func get() -> [String: [TabGroupInfo]] { value }
+}
+
+actor FakeMoves {
+    private(set) var calls: [(String, Int, Int)] = []
+    func add(_ p: String, _ t: Int, _ a: Int) { calls.append((p, t, a)) }
 }

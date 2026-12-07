@@ -46,12 +46,15 @@ struct ClaudeAppDispatcher: ClaudeDispatcher {
     let open: Opener
     /// nil: leave the text in Claude's composer for the user to send.
     let sender: (any ClaudeAutoSending)?
+    /// Moves an extension tab into Claude in Chrome's new tab group; nil: don't.
+    let adoption: (any AdoptionStarting)?
 
     init(outbox: URL = DispatchPaths.folder, open: @escaping Opener = ClaudeAppDispatcher.openInClaude,
-         sender: (any ClaudeAutoSending)? = nil) {
+         sender: (any ClaudeAutoSending)? = nil, adoption: (any AdoptionStarting)? = nil) {
         record = LoggingDispatcher(outbox: outbox)
         self.open = open
         self.sender = sender
+        self.adoption = adoption
     }
 
     struct ClaudeNotInstalled: LocalizedError {
@@ -74,7 +77,19 @@ struct ClaudeAppDispatcher: ClaudeDispatcher {
         let (url, prompt, compacted) = ClaudeAppLink.url(for: request)
         if compacted { Log.notice("dispatch: prompt too long for the link, shortened the target guidance") }
         let returnTo = await MainActor.run { NSWorkspace.shared.frontmostApplication?.processIdentifier }
-        try await open(url)
+        // Note the tab's profile's groups before Claude can make its own.
+        let key = ChromeTabKey.parse(request.target.id.key)
+        var watched: Int?
+        if request.target.kind == .tab, let adoption, let pid = key.profileID, let tab = key.tabID {
+            await adoption.watch(profileID: pid, tabId: tab)
+            watched = tab
+        }
+        do {
+            try await open(url)
+        } catch {
+            if let watched, let adoption { await adoption.cancel(tabId: watched) }
+            throw error
+        }
         if let sender {
             Task { await sender.send(prompt: prompt, returnTo: returnTo) }
         }
@@ -105,7 +120,7 @@ enum Dispatchers {
     static func current() -> any ClaudeDispatcher {
         switch UserDefaults.standard.string(forKey: defaultsKey) {
         case "log": LoggingDispatcher()
-        default: ClaudeAppDispatcher(sender: autoSend ? ClaudeAutoSender() : nil)
+        default: ClaudeAppDispatcher(sender: autoSend ? ClaudeAutoSender() : nil, adoption: AdoptionWatcher.shared)
         }
     }
 

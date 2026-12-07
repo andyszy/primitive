@@ -113,16 +113,23 @@ public enum DispatchPrompt {
             "- Chrome profile: \(c.chromeProfileLabel ?? "unknown")",
             "",
         ]
-        let find = c.chromeTabID != nil
-            ? "by tab id \(tabID) (the same id Chrome's AppleScript reports), else by exact URL, else by title"
-            : "by exact URL, else by title (the tab id is unknown)"
-        lines += [
-            "This is a tab the user already has open. Work on that exact tab.",
-            "",
-            "1. If the Control Chrome tools (mcp__Control_Chrome__*) are available, use them: list the tabs, find this one \(find), and act on it in place.",
-            "2. Otherwise use Claude in Chrome. It can only use tabs in its own tab group, so open the same URL in a new tab there and work on that copy, in the browser whose profile matches the one above. In your reply, say that you worked on a copy and that the original tab's unsaved state (scroll position, form input) didn't carry over.",
-            "3. Don't close or navigate the user's original tab unless the instruction asks for it.",
-        ]
+        lines.append("This is a tab the user already has open. Work on that exact tab.")
+        lines.append("")
+        if let id = c.chromeTabID {
+            // An extension tab: Lightspeed moves it into Claude in Chrome's new tab group.
+            lines += [
+                "1. First, with Claude in Chrome: call tabs_context_mcp with createIfEmpty: true. Lightspeed then moves the user's tab (Chrome tab id \(id)) into this session's tab group within a few seconds. Call tabs_context_mcp again, waiting a second or two between tries, up to three times. If tab id \(id) is listed, work on it directly: it is the user's real tab, with its state intact.",
+                "2. If it never appears (it may be in a different Chrome profile from the one Claude in Chrome is connected to), use the Control Chrome tools (mcp__Control_Chrome__*) if available: list the tabs, find this one by tab id \(id) (the same id Chrome's AppleScript reports), else by exact URL, else by title, and act on it in place.",
+                "3. If neither works, open the same URL in a new tab in your tab group and work on that copy. In your reply, say that you worked on a copy and that the original tab's unsaved state (scroll position, form input) didn't carry over.",
+                "4. Don't close or navigate the user's tab unless the instruction asks for it, and leave it where it is when you're done.",
+            ]
+        } else {
+            lines += [
+                "1. If the Control Chrome tools (mcp__Control_Chrome__*) are available, use them: list the tabs, find this one by exact URL, else by title (the tab id is unknown), and act on it in place.",
+                "2. Otherwise use Claude in Chrome. It can only use tabs in its own tab group, so open the same URL in a new tab there and work on that copy, in the browser whose profile matches the one above. In your reply, say that you worked on a copy and that the original tab's unsaved state (scroll position, form input) didn't carry over.",
+                "3. Don't close or navigate the user's original tab unless the instruction asks for it.",
+            ]
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -132,7 +139,9 @@ public enum DispatchPrompt {
         return [
             "Target: Chrome tab id \(tabID), window \(c.chromeWindowID.map(String.init) ?? "unknown"), profile \(c.chromeProfileLabel ?? "unknown")",
             "URL: \(item.url?.absoluteString ?? "unknown")",
-            "It's already open. With Control Chrome tools, find it (id, else exact URL, else title) and act in place. Otherwise open the URL in a new Claude in Chrome tab (matching profile), work on the copy, and say so. Don't close or navigate the original unless asked.",
+            c.chromeTabID != nil
+                ? "It's already open. Claude in Chrome: call tabs_context_mcp with createIfEmpty: true; Lightspeed moves tab \(tabID) into your group in a few seconds, so check again (up to 3 tries) and work on it directly. Else find it with Control Chrome tools (id, else exact URL, else title) and act in place. Else open the URL in a new tab in your group, work on the copy, and say so. Don't close or navigate the user's tab unless asked; leave it where it is."
+                : "It's already open. With Control Chrome tools, find it (exact URL, else title) and act in place. Otherwise open the URL in a new Claude in Chrome tab (matching profile), work on the copy, and say so. Don't close or navigate the original unless asked.",
         ].joined(separator: "\n")
     }
 

@@ -174,6 +174,9 @@ public final class ChromeSource: Source {
         try await engine.openBackgroundTab(url, profile: profile)
     }
 
+    /// Every connected profile's tabs as (tab id, group id), from the latest snapshots.
+    public func tabGroups() async -> [String: [(tabId: Int, groupId: Int?)]] { await engine.tabGroups() }
+
     /// Which connected profile's latest snapshot has this tab, and the tab's group (nil from
     /// helpers before 0.2.0, -1 for none).
     public func locate(tabId: Int) async -> (profileID: String, groupId: Int?)? { await engine.locate(tabId: tabId) }
@@ -395,6 +398,12 @@ public final class ChromeSource: Source {
                 do { r.reply = try await sendAny(command, connection: c) } catch { r.failure = ChromeSource.describe(error) }
                 out.append(r)
             }
+            return out
+        }
+
+        func tabGroups() -> [String: [(tabId: Int, groupId: Int?)]] {
+            var out: [String: [(tabId: Int, groupId: Int?)]] = [:]
+            for p in state.connectedProfiles { out[p.id] = (p.tabs?.tabs ?? []).map { ($0.tabId, $0.groupId) } }
             return out
         }
 

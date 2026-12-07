@@ -113,10 +113,22 @@ back. It prints ids, counts and status, never titles or URLs.
     lightspeed-ctl chrome ungroup <tabId>
     lightspeed-ctl chrome close <tabId>
     lightspeed-ctl chrome reload-helpers
+    lightspeed-ctl dispatch status                       # pending tab-adoption watchers, last 5 outcomes
 
 Profiles are numbered 1..N by profile id (stable across focus changes), with the label in
 parentheses, since labels often repeat. `open` without `--with` uses the most recently focused
 profile; tabs can't cross profiles, so open a tab to group with `--with` the anchor.
+
+## Tab adoption after a dispatch
+
+When ↵ dispatches an instruction for an extension tab, the app notes the tab groups in that
+tab's profile, then watches that profile's snapshots for up to 3 minutes. The first new group
+is taken to be the one Claude in Chrome made for the session (`tabs_context_mcp` with
+`createIfEmpty: true`), and the app sends `groupTabWith` once, anchored on a tab of that group.
+The watch also ends if the tab closes or the profile disconnects. A newer dispatch for the same
+tab replaces the older watch. With two watches waiting in one profile, the oldest gets the first
+new group: a guess, since Chrome doesn't say which session made a group. This path may group the
+dispatch's own target tab; the `lightspeed-ctl` restriction below still applies to the CLI.
 
 `group`, `ungroup` and `close` only accept tabs that `chrome open` opened during the current
 run of the app, so they can't move or close one of the user's own tabs.

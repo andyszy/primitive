@@ -18,18 +18,18 @@ import Testing
         #expect(r.prompt.hasPrefix("Approve this PR\n\nTarget\n"))
         for line in ["- Chrome tab id: 42", "- Window id: 9", "- URL: https://github.com/x/y/pull/7",
                      "- Title: Pull request 7", "- Chrome profile: Work", "already has open",
-                     "1. If the Control Chrome tools", "by tab id 42", "else by exact URL, else by title", "act on it in place",
-                     "2. Otherwise use Claude in Chrome", "only use tabs in its own tab group", "open the same URL in a new tab",
-                     "whose profile matches", "say that you worked on a copy",
-                     "3. Don't close or navigate the user's original tab"] {
+                     "1. First, with Claude in Chrome: call tabs_context_mcp with createIfEmpty: true",
+                     "moves the user's tab (Chrome tab id 42) into this session's tab group", "up to three times",
+                     "If tab id 42 is listed, work on it directly", "different Chrome profile",
+                     "2. If it never appears", "Control Chrome tools", "by tab id 42", "else by exact URL, else by title",
+                     "3. If neither works, open the same URL in a new tab in your tab group", "say that you worked on a copy",
+                     "4. Don't close or navigate the user's tab", "leave it where it is"] {
             #expect(r.prompt.contains(line), "missing: \(line)")
         }
-        // The steps come in order, and the old "check every browser" advice is gone.
         let p = r.prompt
-        let i1 = p.range(of: "1. If the Control Chrome")!.lowerBound, i2 = p.range(of: "2. Otherwise")!.lowerBound
-        let i3 = p.range(of: "3. Don't close")!.lowerBound
-        #expect(i1 < i2 && i2 < i3)
-        #expect(!p.contains("check each of the others") && !p.contains("Find the tab with id"))
+        let order = ["1. First", "2. If it never", "3. If neither", "4. Don't close"].map { p.range(of: $0)!.lowerBound }
+        #expect(order == order.sorted())
+        #expect(!p.contains("check each of the others"))
     }
 
     @Test func appleScriptTabSaysUnknownID() {
@@ -39,8 +39,13 @@ import Testing
         let r = DispatchRequest(target: asTab, instruction: "Summarise", context: DispatchContext(chromeWindowID: k.windowID))
         #expect(r.prompt.contains("- Chrome tab id: unknown"))
         #expect(r.prompt.contains("- Window id: 77"))
+        // No extension tab id: the phase 7 order, Control Chrome first, nothing about adoption.
+        #expect(r.prompt.contains("1. If the Control Chrome tools"))
         #expect(r.prompt.contains("by exact URL, else by title (the tab id is unknown)"))
-        #expect(!r.prompt.contains("by tab id"))
+        #expect(r.prompt.contains("2. Otherwise use Claude in Chrome"))
+        #expect(!r.prompt.contains("by tab id") && !r.prompt.contains("tabs_context_mcp"))
+        let short = DispatchPrompt.compose(target: asTab, instruction: "x", context: DispatchContext(chromeWindowID: 77), compact: true).1
+        #expect(short.contains("Control Chrome") && !short.contains("tabs_context_mcp"))
         let ext = ChromeTabKey.parse("abc-def:42")
         #expect(ext.profileID == "abc-def" && ext.tabID == 42)
     }
@@ -93,6 +98,7 @@ import Testing
         #expect(compacted)
         #expect(prompt.hasPrefix(instruction))
         #expect(prompt.count < r.prompt.count && prompt.contains("Chrome tab id 42"))
+        #expect(prompt.contains("tabs_context_mcp") && prompt.contains("createIfEmpty: true") && prompt.contains("tab 42"))
         #expect(prompt.contains("Control Chrome") && prompt.contains("work on the copy") && prompt.contains("Don't close or navigate"))
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)!.percentEncodedQuery!.count <= ClaudeAppLink.maxEncodedQuery + 2)
         let q = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value)

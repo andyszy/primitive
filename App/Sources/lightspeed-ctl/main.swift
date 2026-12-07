@@ -7,6 +7,7 @@
 //   lightspeed-ctl chrome ungroup <tabId>
 //   lightspeed-ctl chrome close <tabId>
 //   lightspeed-ctl chrome reload-helpers
+//   lightspeed-ctl dispatch status
 //
 // Prints ids, counts and status only. Exits 1 if the app reports an error.
 import ChromeWire
@@ -15,7 +16,7 @@ import Foundation
 
 let args = Array(CommandLine.arguments.dropFirst())
 if args.isEmpty || args == ["-h"] || args == ["--help"] {
-    print("usage: lightspeed-ctl chrome versions|where <tabId>|open <url> [--with <anchorTabId>]|group <tabId> <anchorTabId>|ungroup <tabId>|close <tabId>|reload-helpers")
+    print("usage: lightspeed-ctl chrome versions|where <tabId>|open <url> [--with <anchorTabId>]|group <tabId> <anchorTabId>|ungroup <tabId>|close <tabId>|reload-helpers, or: dispatch status")
     exit(args.isEmpty ? 2 : 0)
 }
 let path = ProcessInfo.processInfo.environment["LIGHTSPEED_CONTROL_SOCKET"]
