@@ -17,11 +17,14 @@ public enum ChromeItemMapper {
         from state: ChromeState, appleScriptTabs: [AppleScriptTab] = [], profileColors: [String: UInt32] = [:]
     ) -> [Item] {
         let connected = state.connectedProfiles
+        let counts = visitCounts(state: state)
         var items: [Item] = []
         var openURLs = Set<String>()
         if connected.isEmpty {
             for t in appleScriptTabs {
-                items.append(item(for: t))
+                var it = item(for: t)
+                (it.visitCount, it.typedCount) = counts[t.url].map { ($0.visits, $0.typed) } ?? (nil, nil)
+                items.append(it)
                 openURLs.insert(t.url)
             }
         } else {
@@ -31,14 +34,28 @@ public enum ChromeItemMapper {
                 for t in snap.tabs {
                     var it = item(for: t, profile: p, badge: showBadge ? p.label : nil)
                     if showBadge, let e = p.email?.lowercased() { it.badgeColor = profileColors[e] }
+                    (it.visitCount, it.typedCount) = counts[t.url].map { ($0.visits, $0.typed) } ?? (nil, nil)
                     items.append(it)
                     openURLs.insert(t.url)
                 }
             }
         }
-        items += historyItems(state: state, excluding: openURLs)
+        items += historyItems(state: state, excluding: openURLs, counts: counts)
         items += bookmarkItems(state: state)
         return items
+    }
+
+    /// Visit and typed counts per URL, summed over profiles. Open tabs carry them too (their URLs
+    /// are left out of history), so the ranking can tell a site the user lives in.
+    public static func visitCounts(state: ChromeState) -> [String: (visits: Int, typed: Int)] {
+        var out: [String: (visits: Int, typed: Int)] = [:]
+        for p in state.profiles.values {
+            for h in p.history where h.visitCount != nil || h.typedCount != nil {
+                let have = out[h.url] ?? (0, 0)
+                out[h.url] = (have.visits + (h.visitCount ?? 0), have.typed + (h.typedCount ?? 0))
+            }
+        }
+        return out
     }
 
     public static func item(for t: ChromeTab, profile: ChromeProfileState, badge: String?) -> Item {
@@ -84,7 +101,10 @@ public enum ChromeItemMapper {
 
     /// History from every profile, one row per URL (newest visit wins), newest first, without
     /// URLs that are open in a tab, at most `historyCap`.
-    public static func historyItems(state: ChromeState, excluding openURLs: Set<String>) -> [Item] {
+    public static func historyItems(
+        state: ChromeState, excluding openURLs: Set<String>, counts: [String: (visits: Int, typed: Int)]? = nil
+    ) -> [Item] {
+        let counts = counts ?? visitCounts(state: state)
         var best: [String: ChromeHistoryEntry] = [:]
         for p in state.profiles.values {
             for h in p.history where !openURLs.contains(h.url) {
@@ -107,7 +127,9 @@ public enum ChromeItemMapper {
                 lastUsed: h.lastVisitTime.map { Date(timeIntervalSince1970: $0 / 1000) },
                 isOpen: false,
                 icon: .favicon(pageURL: url),
-                bundleID: bundleID
+                bundleID: bundleID,
+                visitCount: counts[h.url]?.visits,
+                typedCount: counts[h.url]?.typed
             )
         }
     }

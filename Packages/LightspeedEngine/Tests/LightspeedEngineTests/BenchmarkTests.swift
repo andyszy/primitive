@@ -69,6 +69,41 @@ import Testing
         #expect(mean < .milliseconds(50))
     }
 
+    /// The same, with visit counts on every page and picks remembered for every prefix typed.
+    @Test func ranksWithPicksAndVisitCounts() {
+        var rng = SeededRNG(7)
+        var items = Self.bigSnapshot.items
+        for k in items.indices where [.tab, .history].contains(items[k].kind) {
+            items[k].visitCount = Int.random(in: 0...500, using: &rng)
+            items[k].typedCount = Int.random(in: 0...40, using: &rng)
+        }
+        let s = Snapshot(items: items, mru: Self.bigSnapshot.mru)
+        let typed = ["lightspeed launcher", "fix flaky", "github.com/12", "ltspd", "cafe resume", "waiting"]
+        var memory = PickMemory()
+        for (n, text) in typed.enumerated() {
+            for k in stride(from: n, to: items.count, by: 97) { memory.record(text: text, item: items[k], now: now) }
+        }
+        var keystrokes = 0
+        let clock = ContinuousClock()
+        _ = search(Query(text: "x", now: now), in: s)
+        let total = clock.measure {
+            for _ in 0..<5 {
+                for text in typed {
+                    for mode in [SummonMode.global, .chromeNewTab] {
+                        for n in 0...text.count {
+                            let t = String(text.prefix(n))
+                            _ = search(Query(text: t, mode: mode, now: now, learned: memory.scores(for: t, now: now)), in: s)
+                            keystrokes += 1
+                        }
+                    }
+                }
+            }
+        }
+        let mean = total / keystrokes
+        print("[benchmark] 5,000 items with picks and visit counts: \(keystrokes) keystrokes, mean \(mean.ms) ms")
+        #expect(mean < .milliseconds(50))
+    }
+
     @Test func buildingTheSnapshot() {
         let items = Self.bigSnapshot.items
         let clock = ContinuousClock()

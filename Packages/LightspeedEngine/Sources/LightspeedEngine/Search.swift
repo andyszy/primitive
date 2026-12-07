@@ -75,28 +75,87 @@ private func recents(_ query: Query, _ index: SnapshotIndex) -> Results {
 
 private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: SnapshotIndex) -> Results {
     let mode = query.mode
+    let learned = query.learned
+    let sites = index.sites
 
-    // 1. Tier every item (each one can appear in at least one scope).
+    // 1. Tier every item (each one can appear in at least one scope), and look up what the user
+    //    picked it for before.
     var hitIndex: [Int] = []
     var hitTier: [MatchTier] = []
+    var hitPicked: [Double] = []
     for i in index.items.indices {
         guard let tier = Matcher.match(index.prepared[i], q) else { continue }
-        // Rule 3: one character only matches the first two tiers.
-        if q.length == 1 && tier < .wordPrefix { continue }
+        let picked = learned.isEmpty ? 0 : learned[index.prepared[i].learnKey]
+        // Rule 3: one character only matches the first two tiers, unless the user picked this row for it.
+        if q.length == 1 && tier < .wordPrefix && picked == 0 { continue }
         hitIndex.append(i)
         hitTier.append(tier)
+        hitPicked.append(picked)
+    }
+
+    func siteLearned(_ s: Int32) -> Double { learned.isEmpty ? 0 : learned[sites[Int(s)].learnKey] }
+    /// The site's title or host starts with the query (rule 22).
+    func startsSite(_ h: Int, _ s: Int32) -> Bool {
+        hitTier[h] >= .wordPrefix || Matcher.hasPrefix(sites[Int(s)].host, at: 0, q.whole)
+    }
+    /// The one page per site that gets the site's boost: the most picked, then an open tab, then
+    /// the shortest URL (the root page), then the most recent.
+    func representatives(_ members: [Int]) -> [Int32: Int] {
+        var rep: [Int32: Int] = [:]
+        for h in members {
+            let i = hitIndex[h], s = index.site[i]
+            guard s >= 0 else { continue }
+            if let o = rep[s] {
+                let j = hitIndex[o]
+                let better: Bool
+                if hitPicked[h] != hitPicked[o] {
+                    better = hitPicked[h] > hitPicked[o]
+                } else if (index.items[i].kind == .tab) != (index.items[j].kind == .tab) {
+                    better = index.items[i].kind == .tab
+                } else if index.prepared[i].urlKey.count != index.prepared[j].urlKey.count {
+                    better = index.prepared[i].urlKey.count < index.prepared[j].urlKey.count
+                } else {
+                    better = index.rank[i] < index.rank[j]
+                }
+                if !better { continue }
+            }
+            rep[s] = h
+        }
+        return rep
+    }
+
+    // Rule 23: in the global panel's All scope, a few sites the user picked or lives in get in,
+    // one page per site.
+    var admitted = Set<Int>()
+    if mode == .global {
+        let pages = hitIndex.indices.filter { index.site[hitIndex[$0]] >= 0 }
+        var picks: [(h: Int, learned: Double, prior: Double)] = []
+        for (s, h) in representatives(pages) where isWebKind(index.items[hitIndex[h]].kind) {
+            let l = max(hitPicked[h], siteLearned(s))
+            let prior = sites[Int(s)].prior
+            if l > 0 || (prior >= SitePrior.medium && startsSite(h, s)) { picks.append((h, l, prior)) }
+        }
+        picks.sort { a, b in
+            if a.learned != b.learned { return a.learned > b.learned }
+            if a.prior != b.prior { return a.prior > b.prior }
+            return index.rank[hitIndex[a.h]] < index.rank[hitIndex[b.h]]
+        }
+        admitted = Set(picks.prefix(maxAdmittedSites).map(\.h))
     }
 
     // 2. Per scope: drop fuzzy rows when 3+ characters and a better row exists in that scope (rule 3).
     func kept(in scope: Scope) -> [Int] {  // positions into hitIndex
         var members: [Int] = []
         var best: MatchTier?
-        for h in hitIndex.indices where eligible(index.items[hitIndex[h]], in: scope, query: query, hasText: true) {
+        for h in hitIndex.indices
+        where eligible(index.items[hitIndex[h]], in: scope, query: query, hasText: true)
+            || (scope == .all && admitted.contains(h))
+        {
             members.append(h)
             best = max(best ?? hitTier[h], hitTier[h])
         }
         if q.length >= 3, let best, best > .fuzzy {
-            members.removeAll { hitTier[$0] == .fuzzy }
+            members.removeAll { hitTier[$0] == .fuzzy && hitPicked[$0] == 0 }
         }
         return members
     }
@@ -119,16 +178,38 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
         lead.append(openURLRow(text: text, url: url, mode: mode))
     }
 
-    // 4. Order: tier (best first), then in Chrome modes web-ish kinds first, then recency rank.
-    //    Packed into one integer per row; rank is unique, so the order is total.
+    // 4. Order: rows the user picked for this text first (most picked first, rule 21); then busy
+    //    sites (rule 22); then tier (best first), then in Chrome modes web-ish kinds first, then
+    //    recency rank. Packed into one integer per row; rank is unique, so the order is total.
+    //    Bits: band (4) · score (16) · group (4) · rank (32).
+    let rep = representatives(visible)
     var keys: [UInt64] = []
     keys.reserveCapacity(visible.count)
     for h in visible {
         let i = hitIndex[h]
         if i == switchTab { continue }
-        let tierKey = UInt64(MatchTier.titlePrefix.rawValue - hitTier[h].rawValue)
+        var band = 2 + 2 * UInt64(MatchTier.titlePrefix.rawValue - hitTier[h].rawValue)
+        var score: UInt64 = 0
+        var picked = hitPicked[h]
+        let s = index.site[i]
+        if s >= 0, rep[s] == h {
+            picked = max(picked, siteLearned(s))
+            let prior = sites[Int(s)].prior
+            if picked == 0 && prior >= SitePrior.medium && startsSite(h, s) {
+                if prior >= SitePrior.heavy {
+                    band = 1
+                    score = scoreBits(prior)
+                } else {
+                    band = min(band, 3)
+                }
+            }
+        }
+        if picked > 0 {
+            band = 0
+            score = scoreBits(picked)
+        }
         let group: UInt64 = mode.isChrome && !isWebish(index.items[i].kind) ? 1 : 0
-        keys.append(tierKey << 40 | group << 32 | UInt64(index.rank[i]))
+        keys.append(band << 52 | score << 36 | group << 32 | UInt64(index.rank[i]))
     }
     keys.sort()
 
@@ -145,6 +226,14 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
     rows.append(askClaudeRow(text))
     rows.append(googleRow(text, mode: mode))
     return Results(rows: rows, counts: counts, selectedIndex: 0)
+}
+
+/// Most history or bookmark rows rule 23 lets into the global All scope.
+let maxAdmittedSites = 3
+
+/// A score as 16 bits that sort higher scores first.
+private func scoreBits(_ x: Double) -> UInt64 {
+    0xFFFF - UInt64(min(65535, max(0, (x * 256).rounded())))
 }
 
 /// Tabs, history, bookmarks and web rows: what Chrome modes put first within a tier.
