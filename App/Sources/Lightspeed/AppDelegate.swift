@@ -19,9 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `--show-once`: show the panel a few times without taking keyboard focus, log show
     /// latency, then quit. Set LIGHTSPEED_SNAPSHOT=/path.png to also dump the panel content.
     private let showOnce = CommandLine.arguments.contains("--show-once")
+    /// `--self-test`: in-process end-to-end test (see SelfTest.swift); exits 0/1.
+    private let selfTest = CommandLine.arguments.contains("--self-test")
+    private var isDebugRun: Bool { showOnce || selfTest }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if !showOnce, let bid = Bundle.main.bundleIdentifier,
+        if !isDebugRun, let bid = Bundle.main.bundleIdentifier,
             NSRunningApplication.runningApplications(withBundleIdentifier: bid).count > 1
         {
             if requestPermissions {
@@ -38,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registry = SourceRegistry(sources: Composition.makeSources(demo: CommandLine.arguments.contains("--demo")))
         model = LauncherViewModel(registry: registry)
         panel = PanelController(model: model)
+        panel.presentationSnapshot = { [weak registry] in registry?.presentationSnapshot() }
         registry.onChange = { [weak model] in model?.catalogChanged() }
         registry.start()
 
@@ -52,13 +56,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.accessibilityNeeded = Permissions.accessibility != .granted
 
         // A --show-once run must not compete with a normal running copy for the hotkeys.
-        if !showOnce {
+        if !isDebugRun {
             registerGlobalHotkey()
             chromeTakeover = ChromeTakeover { [weak self] mode in self?.summon(mode, start: CACurrentMediaTime()) }
             chromeTakeover.start()
         }
 
         if showOnce { runShowOnce() }
+        if selfTest { SelfTest(registry: registry, model: model, panel: panel).run() }
         if requestPermissions { permissionWindow.show() }
     }
 

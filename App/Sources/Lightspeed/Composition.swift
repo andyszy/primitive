@@ -171,16 +171,91 @@ final class SourceRegistry {
         scheduleRebuild()
     }
 
+    // MARK: where the user is now
+
+    private var lastFocused: (id: ItemID, date: Date)?
+
+    /// WindowsSource stamps `lastUsed = now` on the focused window whenever an app activates or
+    /// its focused window changes, so the newest window in a publish is the focused one. Bump it
+    /// into the MRU so ⌘Space, ↵ flips back to the previous window from the first use.
+    private func trackFocusedWindow(_ items: [Item]) {
+        guard let top = items.max(by: { ($0.lastUsed ?? .distantPast) < ($1.lastUsed ?? .distantPast) }),
+            let date = top.lastUsed
+        else { return }
+        if let last = lastFocused, last.id == top.id || date <= last.date { return }
+        // Focus that passed through another window of the same app moments ago (an app
+        // activating and then opening or raising a different window) is a transient: drop it
+        // from the front so it doesn't take the flip-back slot from the place you came from.
+        if let last = lastFocused, mru.first == last.id, date.timeIntervalSince(last.date) < 1.0,
+            last.id.key.split(separator: ":").first == top.id.key.split(separator: ":").first
+        {
+            mru.removeFirst()
+        }
+        lastFocused = (top.id, date)
+        if mru.first != top.id { bump(top.id) }
+    }
+
+    /// The item the user is on now: the frontmost app's focused window if we have it,
+    /// else that app's item. Nil when Lightspeed itself is frontmost or nothing matches.
+    func currentItemID() -> ItemID? {
+        guard let front = NSWorkspace.shared.frontmostApplication,
+            front.bundleIdentifier != Bundle.main.bundleIdentifier
+        else { return nil }
+        let prefix = "\(front.processIdentifier):"
+        if let w = latest[.windows]?.filter({ $0.id.key.hasPrefix(prefix) })
+            .max(by: { ($0.lastUsed ?? .distantPast) < ($1.lastUsed ?? .distantPast) })
+        {
+            return w.id
+        }
+        guard let bid = front.bundleIdentifier else { return nil }
+        return latest[.apps]?.first(where: { $0.bundleID == bid })?.id
+    }
+
+    /// For a show: the snapshot whose MRU starts with where the user is now. Bumps nothing.
+    /// Usually the live MRU already starts there (focus tracking), and this returns nil; when it
+    /// doesn't (a switch in the last ~100 ms), it builds a one-off Snapshot (~1-2 ms).
+    ///
+    /// When "now" is a window, the app's own row is dropped from the front of the MRU: choosing
+    /// an app row bumps it, and it would otherwise take the flip-back slot (⌘Space ↵ would
+    /// "switch" to the app you are already in instead of returning to the previous place).
+    func presentationSnapshot() -> Snapshot? {
+        guard let cur = currentItemID() else { return nil }
+        let mru = snapshot.mru
+        var redundant: ItemID?
+        if cur.source == .windows, let bid = latest[.windows]?.first(where: { $0.id == cur })?.bundleID,
+            let appID = latest[.apps]?.first(where: { $0.bundleID == bid })?.id,
+            mru.prefix(3).contains(appID)
+        {
+            redundant = appID
+        }
+        guard mru.first != cur || redundant != nil else { return nil }
+        return Snapshot(items: snapshot.items, mru: [cur] + mru.filter { $0 != cur && $0 != redundant })
+    }
+
+    /// Called as the user acts from the panel: the place they are leaving is the last place
+    /// they used, even if focus never changed while Lightspeed was watching (e.g. the window
+    /// that was already focused at launch). Without this it may not be in the MRU at all.
+    func noteLeavingCurrent() {
+        guard let cur = currentItemID(), mru.first != cur else { return }
+        bump(cur)
+    }
+
+    func items(of id: SourceID) -> [Item] { latest[id] ?? [] }
+
     // MARK: private
 
     private func appActivated(bundleID: String?) {
         guard let bundleID, bundleID != Bundle.main.bundleIdentifier else { return }
         guard let app = latest[.apps]?.first(where: { $0.bundleID == bundleID }) else { return }
+        // When we know the app's windows, focus tracking bumps the focused window instead; an
+        // app row bumped as well would take the flip-back slot from the previous window.
+        if latest[.windows]?.contains(where: { $0.bundleID == bundleID }) == true { return }
         if mru.first != app.id { bump(app.id) }
     }
 
     private func apply(_ items: [Item], from id: SourceID) {
         latest[id] = items
+        if id == .windows { trackFocusedWindow(items) }
         if id == .windows || id == .apps {
             IconLoader.shared.prefetch(items.prefix(200).map(\.icon))
         }

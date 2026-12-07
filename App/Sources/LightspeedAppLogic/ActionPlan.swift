@@ -59,6 +59,24 @@ public enum ActionPlanner {
         }
     }
 
+    /// The ⌘↵ footer hint: nil unless ⌘↵ does something and it differs from ↵.
+    public static func commandLabel(verb: Verb, item: Item, supported: [ActionKind]) -> String? {
+        let alt = plan(verb: verb, item: item, key: .command, supported: supported)
+        guard alt != .none, alt != plan(verb: verb, item: item, key: .primary, supported: supported) else { return nil }
+        if alt == .perform(.openStandalone) { return "New Window" }
+        return label(alternate(of: verb))
+    }
+
+    /// The ⌥↵ footer hint: names the app the item is shown in, or nil when unsupported.
+    public static func optionLabel(item: Item, supported: [ActionKind]) -> String? {
+        guard supported.contains(.revealInNativeNav) else { return nil }
+        switch item.kind {
+        case .session: return "Show in Claude"
+        case .tab, .history, .bookmark: return "Show in Chrome"
+        default: return "Show in App"
+        }
+    }
+
     /// Short label for the footer and the selected row's hint.
     public static func label(_ verb: Verb) -> String {
         switch verb {

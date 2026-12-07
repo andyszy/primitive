@@ -12,16 +12,28 @@ final class LauncherViewModel {
     private(set) var mode: SummonMode = .global
     private(set) var rows: [ResultRow] = []
     private(set) var counts: [Scope: Int] = [:]
-    var selectedIndex = 0
+    var selectedIndex = 0 { didSet { if oldValue != selectedIndex { layoutChanged() } } }
+    /// Recents beyond the first `recentsLimit` ("N more — type to search").
+    private(set) var moreCount = 0
+    /// Set by the panel controller from the current screen (60% of its visible height).
+    var maxPanelHeight: CGFloat = 600
+    static let recentsLimit = 9
 
     /// Set when ⌘Space could not be used and Lightspeed fell back to another combo.
-    var hotkeyFallback: KeyCombo?
-    var accessibilityNeeded = false
+    var hotkeyFallback: KeyCombo? { didSet { layoutChanged() } }
+    var accessibilityNeeded = false { didSet { if oldValue != accessibilityNeeded { layoutChanged() } } }
     private(set) var waitingCount = 0
 
     @ObservationIgnored private let registry: SourceRegistry
     @ObservationIgnored var requestHide: () -> Void = {}
-    @ObservationIgnored var contentHeightChanged: (CGFloat) -> Void = { _ in }
+    /// Called whenever `panelHeight` may have changed, so the controller can resize the panel.
+    @ObservationIgnored var layoutChanged: () -> Void = {}
+    /// The MRU the panel should present with ("where you are now" first). Set by the
+    /// controller on show; nil means use the registry's snapshot as is.
+    @ObservationIgnored var presentationSnapshot: Snapshot?
+    /// What SwiftUI actually laid out (hosting-view coordinates, top-left origin), for the self-test.
+    @ObservationIgnored var measuredContentHeight: CGFloat = 0
+    @ObservationIgnored var measuredFooterFrame: CGRect = .zero
 
     init(registry: SourceRegistry) {
         self.registry = registry
@@ -44,6 +56,9 @@ final class LauncherViewModel {
 
     /// A new snapshot was swapped in: re-run the search, keep the selected row if it survives.
     func catalogChanged() {
+        // Re-derive "where you are now" on the new snapshot rather than dropping it: a rebuild
+        // landing just after a show (e.g. from the last switch's MRU bump) must not undo it.
+        presentationSnapshot = registry.presentationSnapshot()
         waitingCount = registry.waitingCount
         refresh(keepSelection: true)
     }
@@ -51,9 +66,20 @@ final class LauncherViewModel {
     /// Runs the engine synchronously so results never lag the text.
     func refresh(keepSelection: Bool) {
         let previous = keepSelection ? selectedRow?.id : nil
-        var result = search(Query(text: query, scope: scope, mode: mode, now: Date()), in: registry.snapshot)
-        if query.trimmingCharacters(in: .whitespaces).isEmpty, scope == .all {
+        let empty = query.trimmingCharacters(in: .whitespaces).isEmpty
+        let snapshot = presentationSnapshot ?? registry.snapshot
+        var result = search(
+            Query(text: query, scope: scope, mode: mode, now: Date(), maxRows: empty ? 1000 : Query.defaultMaxRows),
+            in: snapshot)
+        if empty, scope == .all {
             result = RecentsDedupe.apply(result, hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
+        }
+        // Empty query: show the first few in the engine's order, and say how many more there are.
+        if empty, result.rows.count > Self.recentsLimit {
+            moreCount = result.rows.count - Self.recentsLimit
+            result.rows = Array(result.rows.prefix(Self.recentsLimit))
+        } else {
+            moreCount = 0
         }
         rows = result.rows
         counts = result.counts
@@ -62,15 +88,62 @@ final class LauncherViewModel {
         } else {
             selectedIndex = rows.isEmpty ? 0 : min(max(result.selectedIndex, 0), rows.count - 1)
         }
+        layoutChanged()
     }
+
+    // MARK: layout (deterministic, so the panel is sized before it is ordered front)
+
+    enum Metrics {
+        static let field: CGFloat = 58
+        static let chips: CGFloat = 32
+        static let separator: CGFloat = 1
+        /// One compact line (28) plus 8 of padding under it: the footer is the last thing.
+        static let footerLine: CGFloat = 28
+        static let footerBottomPadding: CGFloat = 8
+        static let footer: CGFloat = footerLine + footerBottomPadding
+        static let notice: CGFloat = 34
+        static let listPadding: CGFloat = 12
+        static let section: CGFloat = 26
+        static let row: CGFloat = 40
+        static let tallRow: CGFloat = 54
+        static let more: CGFloat = 28
+        static let empty: CGFloat = 60
+    }
+
+    /// The selected session or tab row grows one line to show its detail.
+    static func showsDetail(_ item: Item, selected: Bool) -> Bool {
+        selected && (item.kind == .session || item.kind == .tab) && !(item.detail ?? "").isEmpty
+    }
+
+    var noticeCount: Int { (hotkeyFallback != nil ? 1 : 0) + (accessibilityNeeded ? 1 : 0) }
+
+    var chromeHeight: CGFloat {
+        Metrics.field + Metrics.chips + Metrics.separator + Metrics.footer + CGFloat(noticeCount) * Metrics.notice
+    }
+
+    var listContentHeight: CGFloat {
+        var h = Metrics.listPadding + (sectionTitle != nil ? Metrics.section : 0)
+        if rows.isEmpty { h += Metrics.empty }
+        for (i, r) in rows.enumerated() {
+            h += Self.showsDetail(r.item, selected: i == selectedIndex) ? Metrics.tallRow : Metrics.row
+        }
+        if moreCount > 0 { h += Metrics.more }
+        return h
+    }
+
+    var listHeight: CGFloat { max(0, min(listContentHeight, maxPanelHeight - chromeHeight)) }
+    var panelHeight: CGFloat { chromeHeight + listHeight }
 
     // MARK: show / hide
 
-    func prepareForShow(mode: SummonMode, prefill: String? = nil) {
+    func prepareForShow(mode: SummonMode, prefill: String? = nil, snapshot: Snapshot? = nil) {
+        presentationSnapshot = snapshot
         self.mode = mode
         scope = .all
-        if let prefill { query = prefill }
-        accessibilityNeeded = !AXIsProcessTrusted() || (Composition.windowsSource?.needsAccessibility ?? false)
+        // Every summon starts fresh (or from the prefill), so ⌘Space ↵ always flips back.
+        query = prefill ?? ""
+        let needsAX = !AXIsProcessTrusted() || (Composition.windowsSource?.needsAccessibility ?? false)
+        if accessibilityNeeded != needsAX { accessibilityNeeded = needsAX }
         waitingCount = registry.waitingCount
         refresh(keepSelection: false)
     }
@@ -134,6 +207,7 @@ final class LauncherViewModel {
         }
         // Hide first, then hand activation to the target app (macOS cooperative activation:
         // only the app that has it can give it away, so yield before the source activates).
+        registry.noteLeavingCurrent()
         requestHide()
         yieldActivation(toAppFor: item, plan: plan)
         Log.notice("act: \(key) \(row.verb) -> \(plan) on \(item.id.source.rawValue)")
@@ -181,15 +255,14 @@ final class LauncherViewModel {
 
     func verbLabel(_ row: ResultRow) -> String { ActionPlanner.label(row.verb) }
 
-    func alternateLabel(_ row: ResultRow) -> String {
-        let supported = registry.supportedActions(for: row.item)
-        if supported.contains(.openStandalone) { return "New Window" }
-        let alt = ActionPlanner.alternate(of: row.verb)
-        return alt == row.verb ? ActionPlanner.label(row.verb) : ActionPlanner.label(alt)
+    /// The ⌘↵ hint, only when it does something different from ↵ for this row.
+    func commandLabel(_ row: ResultRow) -> String? {
+        ActionPlanner.commandLabel(verb: row.verb, item: row.item, supported: registry.supportedActions(for: row.item))
     }
 
-    func canReveal(_ row: ResultRow) -> Bool {
-        registry.supportedActions(for: row.item).contains(.revealInNativeNav)
+    /// The ⌥↵ hint, only when the row's source can show it in its own app.
+    func optionLabel(_ row: ResultRow) -> String? {
+        ActionPlanner.optionLabel(item: row.item, supported: registry.supportedActions(for: row.item))
     }
 
     // MARK: notices

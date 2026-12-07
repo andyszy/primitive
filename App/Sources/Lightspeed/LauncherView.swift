@@ -5,21 +5,25 @@ import SwiftUI
 
 struct LauncherView: View {
     let model: LauncherViewModel
-    @State private var listHeight: CGFloat = 0
-    private static let maxListHeight: CGFloat = 440
+    private typealias M = LauncherViewModel.Metrics
 
+    // Every section has a fixed height so the panel can be sized before it is shown
+    // (LauncherViewModel.panelHeight); nothing here is measured.
     var body: some View {
         VStack(spacing: 0) {
-            searchRow
-            chipRow
-            Divider().opacity(0.6)
-            resultList
+            searchRow.frame(height: M.field)
+            chipRow.frame(height: M.chips)
+            Rectangle().fill(.separator).frame(height: M.separator)
+            resultList.frame(height: model.listHeight)
             notices
-            footer
+            footer.frame(height: M.footerLine).padding(.bottom, M.footerBottomPadding)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.measuredFooterFrame = $0 }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.measuredContentHeight = $0 }
+        // Pinned to the top of whatever size the window is this frame: if SwiftUI and the
+        // window disagree for a moment, only the bottom edge can be off, never the field.
         .frame(width: PanelController.width)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { model.contentHeightChanged($0) }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: field
@@ -40,7 +44,6 @@ struct LauncherView: View {
                 .frame(height: 30)
         }
         .padding(.leading, 18).padding(.trailing, 20)
-        .frame(height: 58)
     }
 
     private var placeholder: String {
@@ -70,18 +73,18 @@ struct LauncherView: View {
     private var resultList: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     if let title = model.sectionTitle {
                         Text(title)
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
+                            .padding(.horizontal, 10).padding(.top, 4)
+                            .frame(maxWidth: .infinity, minHeight: M.section, maxHeight: M.section, alignment: .leading)
                     }
                     if model.rows.isEmpty {
                         Text("Nothing here yet")
                             .foregroundStyle(.tertiary)
-                            .padding(22)
+                            .frame(maxWidth: .infinity, minHeight: M.empty, maxHeight: M.empty)
                     }
                     ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                         RowView(row: row, selected: index == model.selectedIndex, model: model)
@@ -93,12 +96,17 @@ struct LauncherView: View {
                                 model.click(index, key: flags.contains(.command) ? .command : flags.contains(.option) ? .option : .primary)
                             }
                     }
+                    if model.moreCount > 0 {
+                        Text("\(model.moreCount) more — type to search")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, minHeight: M.more, maxHeight: M.more, alignment: .leading)
+                    }
                 }
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { listHeight = $0 }
+                .padding(.horizontal, 8).padding(.vertical, M.listPadding / 2)
             }
             .scrollIndicators(.automatic)
-            .frame(height: min(max(listHeight, 1), Self.maxListHeight))
             .onChange(of: model.selectedIndex) { _, new in
                 if model.rows.indices.contains(new) { proxy.scrollTo(model.rows[new].id) }
             }
@@ -142,15 +150,14 @@ struct LauncherView: View {
             Text(left).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             KeyHint(keys: ["↑", "↓"], label: "Move")
             KeyHint(keys: ["↵"], label: sel.map(model.verbLabel) ?? "Open")
-            KeyHint(keys: ["⌘↵"], label: sel.map(model.alternateLabel) ?? "New Window")
-            if let sel, model.canReveal(sel) { KeyHint(keys: ["⌥↵"], label: "Reveal") }
+            if let sel, let l = model.commandLabel(sel) { KeyHint(keys: ["⌘↵"], label: l) }
+            if let sel, let l = model.optionLabel(sel) { KeyHint(keys: ["⌥↵"], label: l) }
             KeyHint(keys: ["⇥"], label: "Scope")
             KeyHint(keys: ["esc"], label: nil)
         }
         .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .padding(.leading, 18).padding(.trailing, 14)
-        .frame(height: 38)
         .overlay(alignment: .top) { Divider().opacity(0.6) }
     }
 }
@@ -196,7 +203,7 @@ private struct RowView: View {
     let model: LauncherViewModel
 
     private var item: Item { row.item }
-    private var showsDetail: Bool { selected && (item.kind == .session || item.kind == .tab) && item.detail != nil }
+    private var showsDetail: Bool { LauncherViewModel.showsDetail(item, selected: selected) }
     private var primary: Color { selected ? .white : .primary }
     private var secondary: AnyShapeStyle { selected ? AnyShapeStyle(Color.white.opacity(0.8)) : AnyShapeStyle(.secondary) }
     private var tertiary: AnyShapeStyle { selected ? AnyShapeStyle(Color.white.opacity(0.8)) : AnyShapeStyle(.tertiary) }
@@ -246,8 +253,7 @@ private struct RowView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, showsDetail ? 7 : 0)
-        .frame(minHeight: 40)
+        .frame(height: showsDetail ? LauncherViewModel.Metrics.tallRow : LauncherViewModel.Metrics.row)
         .background(selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
@@ -326,7 +332,7 @@ private struct NoticeRow: View {
         }
         .font(.system(size: 12))
         .padding(.horizontal, 18)
-        .frame(height: 34)
+        .frame(height: LauncherViewModel.Metrics.notice)
         .overlay(alignment: .top) { Divider().opacity(0.6) }
     }
 }

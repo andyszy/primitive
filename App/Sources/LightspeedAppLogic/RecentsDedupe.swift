@@ -7,6 +7,8 @@ import LightspeedEngine
 /// - An app row is hidden when one of its windows is listed (same `bundleID`).
 /// - A Google Chrome or Claude *window* row is hidden only when the snapshot has tab items
 ///   (for Chrome) or session items (for Claude), since those rows are the better way in.
+///   The first two rows ("where you are now" and the flip-back target) are never hidden, so
+///   ↵ on an empty query always returns to the previous app, even when that was Claude or Chrome.
 public enum RecentsDedupe {
     public static let chromeBundleID = "com.google.Chrome"
     public static let claudeBundleID = "com.anthropic.claudefordesktop"
@@ -19,8 +21,9 @@ public enum RecentsDedupe {
         let hiddenWindowApps: Set<String> = Set(
             [hasTabs ? chromeBundleID : nil, hasSessions ? claudeBundleID : nil].compactMap { $0 })
 
+        let flipRows = Set(rows.prefix(2).map(\.item.id))
         func hidesWindow(_ item: Item) -> Bool {
-            item.kind == .window && item.bundleID.map(hiddenWindowApps.contains) == true
+            !flipRows.contains(item.id) && item.kind == .window && item.bundleID.map(hiddenWindowApps.contains) == true
         }
         // Windows that will actually be shown decide which app rows go.
         let listedWindowApps = Set(rows.compactMap { r -> String? in

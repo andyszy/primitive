@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import LightspeedAppLogic
 import LightspeedEngine
 import QuartzCore
 import SwiftUI
@@ -50,8 +51,12 @@ final class PanelController: NSObject, NSWindowDelegate {
     let panel = LauncherPanel()
     let model: LauncherViewModel
     private let hosting: NSHostingView<LauncherView>
-    private var topY: CGFloat = 0
-    private var lastContentHeight: CGFloat = 0
+    private var glass: NSGlassEffectView!
+    /// Regular glass, untinted: blurs what's behind (text stays readable over busy windows)
+    /// while the desktop's colour comes through. Compared against .clear with 0.18 and 0.5
+    /// black tints in self-test screenshots; .clear has no blur and the text behind bleeds in.
+    static let glassStyle: NSGlassEffectView.Style = .regular
+    static let glassTint: NSColor? = nil
     private var screenObserver: NSObjectProtocol?
 
     // Show-latency measurement: hotkey handler entry -> first vsync after the panel is ordered in.
@@ -69,17 +74,36 @@ final class PanelController: NSObject, NSWindowDelegate {
         hosting = NSHostingView(rootView: LauncherView(model: model))
         super.init()
 
-        hosting.sizingOptions = [.intrinsicContentSize]
+        hosting.sizingOptions = []
+        hosting.autoresizingMask = [.width, .height]
+        hosting.wantsLayer = true
+        hosting.layer?.backgroundColor = .clear
+
+        // Glass, clipped to the rounded shape by a clear container: nothing outside the
+        // corners draws, so the window (and its shadow, which follows alpha) is the rounded rect.
         let glass = NSGlassEffectView()
         glass.cornerRadius = Self.cornerRadius
+        glass.style = Self.glassStyle
+        glass.tintColor = Self.glassTint
         glass.contentView = hosting
-        panel.contentView = glass
+        glass.autoresizingMask = [.width, .height]
+        self.glass = glass
+
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 300))
+        container.wantsLayer = true
+        container.layer?.backgroundColor = .clear
+        container.layer?.cornerRadius = Self.cornerRadius
+        container.layer?.cornerCurve = .continuous
+        container.layer?.masksToBounds = true
+        glass.frame = container.bounds
+        container.addSubview(glass)
+        panel.contentView = container
         panel.delegate = self
         panel.keyHandler = { [weak self] event in
             MainActor.assumeIsolated { self?.handleKey(event) ?? false }
         }
         model.requestHide = { [weak self] in self?.hide() }
-        model.contentHeightChanged = { [weak self] h in self?.setContentHeight(h) }
+        model.layoutChanged = { [weak self] in self?.layoutChanged() }
         // Displays come and go (external monitor): re-place a visible panel on the mouse's
         // screen. Nothing caches a frame between shows; every show measures afresh.
         screenObserver = NotificationCenter.default.addObserver(
@@ -87,7 +111,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.panel.isVisible else { return }
-                self.position(height: self.panel.frame.height)
+                self.adoptScreenUnderMouse()
+                self.place()
                 Log.notice("screens changed: panel re-centered")
             }
         }
@@ -98,8 +123,9 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// Render once off-screen-equivalent (alpha 0) so the first real show doesn't pay for
     /// SwiftUI graph creation and glass pipeline setup.
     private func warmUp() {
+        adoptScreenUnderMouse()
         model.prepareForShow(mode: .global)
-        position(height: fittingHeight())
+        place()
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         panel.displayIfNeeded()
@@ -109,11 +135,16 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     // MARK: show / hide
 
+    /// Supplies "where the user is now" for flip-to-previous (set by the app delegate).
+    var presentationSnapshot: () -> Snapshot? = { nil }
+
     func show(mode: SummonMode, prefill: String? = nil, start: CFTimeInterval, takeKey: Bool = true) {
         showStart = start
         signpostState = Log.signposter.beginInterval("show")
-        model.prepareForShow(mode: mode, prefill: prefill)
-        position(height: fittingHeight())
+        // Size before ordering front: no first-frame resize.
+        adoptScreenUnderMouse()
+        model.prepareForShow(mode: mode, prefill: prefill, snapshot: presentationSnapshot())
+        place()
         if takeKey {
             panel.makeKeyAndOrderFront(nil)
             focusField()
@@ -141,34 +172,52 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     // MARK: geometry
 
-    /// The SwiftUI content's own height for the current model state. The hosting view
-    /// publishes it as its intrinsic size; the last value from onGeometryChange backs it up.
-    private func fittingHeight() -> CGFloat {
-        hosting.layoutSubtreeIfNeeded()
-        let h = hosting.intrinsicContentSize.height
-        return h > 0 ? h : max(lastContentHeight, 120)
+    /// The live screen list. Read on every show and screen change; never cached.
+    private func liveScreens() -> [ScreenRect] {
+        NSScreen.screens.map { ScreenRect(frame: $0.frame, visibleFrame: $0.visibleFrame) }
     }
 
-    private func position(height: CGFloat) {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        guard let vf = screen?.visibleFrame else { return }
-        // Top edge sits 15% down the visible frame: the panel lives in the upper third.
-        topY = vf.maxY - (vf.height * 0.15).rounded()
-        let frame = NSRect(x: (vf.midX - Self.width / 2).rounded(), y: topY - height, width: Self.width, height: height)
-        panel.setFrame(frame, display: false)
+    /// Picks the screen under the mouse and caps the panel at 60% of its visible height.
+    /// Call before the model computes its layout.
+    private func adoptScreenUnderMouse() {
+        if let s = PanelGeometry.screen(containing: NSEvent.mouseLocation, in: liveScreens()) {
+            model.maxPanelHeight = PanelGeometry.maxHeight(on: s)
+        }
     }
 
-    /// Keeps the top edge fixed while the list grows or shrinks.
-    private func setContentHeight(_ h: CGFloat) {
-        let h = h.rounded()
-        if h > 0 { lastContentHeight = h }
-        guard h > 0, abs(panel.frame.height - h) > 0.5 else { return }
-        var f = panel.frame
-        if topY == 0 { topY = f.maxY }
-        f.size.height = h
-        f.origin.y = topY - h
-        panel.setFrame(f, display: panel.isVisible)
+    /// Where the top edge sits while the panel is visible. Set on show and on screen changes
+    /// only; every resize hangs the panel from it, so the field never moves.
+    private var anchorTop: CGFloat = 0
+    private var anchorMidX: CGFloat = 0
+
+    /// Centers the panel on the mouse's screen at the model's height and fixes the top edge.
+    private func place() {
+        let screens = liveScreens()
+        guard let s = PanelGeometry.screen(containing: NSEvent.mouseLocation, in: screens) else { return }
+        anchorTop = PanelGeometry.top(on: s)
+        anchorMidX = s.visibleFrame.midX
+        applyHeight(model.panelHeight)
+    }
+
+    /// The model's height changed (typing, selection growing a row, notices).
+    private func layoutChanged() {
+        guard panel.isVisible, abs(panel.frame.height - model.panelHeight.rounded()) > 0.5 else { return }
+        applyHeight(model.panelHeight)
+    }
+
+    /// Frame and content in the same runloop turn, no animation, top edge fixed.
+    private func applyHeight(_ height: CGFloat) {
+        let f = PanelGeometry.frame(top: anchorTop, midX: anchorMidX, height: height)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0
+            ctx.allowsImplicitAnimation = false
+            panel.setFrame(f, display: false, animate: false)
+            panel.contentView?.frame = NSRect(origin: .zero, size: f.size)
+            glass.frame = NSRect(origin: .zero, size: f.size)
+            hosting.frame = NSRect(origin: .zero, size: f.size)
+            hosting.layoutSubtreeIfNeeded()
+        }
+        if panel.isVisible { panel.displayIfNeeded() }
         panel.invalidateShadow()
     }
 
@@ -197,7 +246,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     // MARK: keyboard
 
-    private func handleKey(_ e: NSEvent) -> Bool {
+    func handleKey(_ e: NSEvent) -> Bool {
         if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return false }
         let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
         switch Int(e.keyCode) {

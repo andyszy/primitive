@@ -56,11 +56,16 @@ enum PermissionKind: Int, CaseIterable, Sendable {
 
     /// Privacy & Security panes. Opened only when the user clicks "Open Settings".
     var settingsURL: URL {
+        // This OS has no pane anchor for "data from other apps" (no Privacy_AppData in the
+        // Privacy & Security extension), so those rows open the Privacy & Security root.
+        if self == .appDataChrome || self == .appDataClaude {
+            return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!
+        }
         let anchor =
             switch self {
             case .accessibility: "Privacy_Accessibility"
             case .automationChrome, .automationSystemEvents: "Privacy_Automation"
-            case .appDataChrome, .appDataClaude: "Privacy_AppData"
+            case .appDataChrome, .appDataClaude: ""
             case .screenRecording: "Privacy_ScreenCapture"
             case .inputMonitoring: "Privacy_ListenEvent"
             }
