@@ -53,11 +53,83 @@ final class LauncherViewModel {
     func setQuery(_ text: String) {
         guard text != query else { return }
         query = text
+        if isInstructing { return }  // the instruction text; the list is a fixed card
         refresh(keepSelection: false)
+    }
+
+    // MARK: instruct mode (⇥ attaches an instruction to the selected row, ↵ dispatches it)
+
+    /// The row an instruction is being written for.
+    private(set) var instructTarget: Item?
+    var isInstructing: Bool { instructTarget != nil }
+    @ObservationIgnored private var savedSearch: (query: String, scope: Scope, selectedID: String?, selectedIndex: Int)?
+    @ObservationIgnored private var catalogDirty = false
+    /// Which dispatcher ↵ uses (UserDefaults `dispatcher`); the self-test points it at a temp outbox.
+    @ObservationIgnored var makeDispatcher: () -> any ClaudeDispatcher = { Dispatchers.current() }
+    @ObservationIgnored var dispatchStore: DispatchStore = Dispatchers.store
+    /// Called when a dispatch finishes (the self-test waits on it).
+    @ObservationIgnored var onDispatched: ((DispatchRequest, Result<DispatchReceipt, any Error>) -> Void)?
+
+    /// ⇥: only tabs, windows, apps and Claude sessions take an instruction.
+    @discardableResult
+    func beginInstruction() -> Bool {
+        guard !isInstructing, let row = selectedRow, Instructable.accepts(row.item) else { return false }
+        savedSearch = (query, scope, row.id, selectedIndex)
+        instructTarget = row.item
+        query = ""
+        layoutChanged()
+        return true
+    }
+
+    /// Esc, or ⌫ on an empty field: back to the search exactly as it was.
+    func endInstruction() {
+        guard let saved = savedSearch else { return }
+        instructTarget = nil
+        savedSearch = nil
+        query = saved.query
+        scope = saved.scope
+        if catalogDirty {
+            catalogDirty = false
+            refresh(keepSelection: false)
+            if let id = saved.selectedID, let i = rows.firstIndex(where: { $0.id == id }) { selectedIndex = i }
+        } else {
+            selectedIndex = saved.selectedIndex
+        }
+        layoutChanged()
+    }
+
+    /// ↵ in instruct mode: hand the request to the dispatcher and close. Empty text does nothing.
+    func dispatchInstruction() {
+        guard let target = instructTarget else { return }
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let request = DispatchRequest(target: target, instruction: text, context: Dispatchers.context(for: target))
+        let dispatcher = makeDispatcher()
+        let store = dispatchStore
+        let done = onDispatched
+        instructTarget = nil
+        savedSearch = nil
+        requestHide()
+        Task {
+            do {
+                let receipt = try await dispatcher.dispatch(request)
+                do { try store.record(request) } catch { Log.error("dispatch record failed: \(error.localizedDescription)") }
+                done?(request, .success(receipt))
+            } catch {
+                Log.error("dispatch failed: \(error.localizedDescription)")
+                done?(request, .failure(error))
+            }
+        }
     }
 
     /// A new snapshot was swapped in: re-run the search, keep the selected row if it survives.
     func catalogChanged() {
+        if isInstructing {
+            // Keep the saved search exactly as it was; re-run it when the mode ends.
+            catalogDirty = true
+            waitingCount = registry.waitingCount
+            return
+        }
         // Re-derive "where you are now" on the new snapshot rather than dropping it: a rebuild
         // landing just after a show (e.g. from the last switch's MRU bump) must not undo it.
         presentationSnapshot = preset == .claudeSwitch ? registry.claudeSwitchSnapshot() : registry.presentationSnapshot()
@@ -113,6 +185,8 @@ final class LauncherViewModel {
         static let tallRow: CGFloat = 54
         static let more: CGFloat = 28
         static let empty: CGFloat = 60
+        /// The target card shown in instruct mode.
+        static let card: CGFloat = 96
     }
 
     /// The selected session or tab row grows one line to show its detail.
@@ -127,6 +201,7 @@ final class LauncherViewModel {
     }
 
     var listContentHeight: CGFloat {
+        if isInstructing { return Metrics.listPadding + Metrics.card }
         var h = Metrics.listPadding + (sectionTitle != nil ? Metrics.section : 0)
         if rows.isEmpty { h += Metrics.empty }
         for (i, r) in rows.enumerated() {
@@ -143,6 +218,9 @@ final class LauncherViewModel {
 
     func prepareForShow(mode: SummonMode, prefill: String? = nil, snapshot: Snapshot? = nil, preset: PanelPreset = .none) {
         presentationSnapshot = snapshot
+        instructTarget = nil
+        savedSearch = nil
+        catalogDirty = false
         self.mode = mode
         self.preset = preset
         scope = preset == .claudeSwitch ? .claude : .all
@@ -167,23 +245,11 @@ final class LauncherViewModel {
         refresh(keepSelection: false)
     }
 
-    /// ⇥ / ⇧⇥: step through the chips, skipping dimmed ones while typing.
-    func cycleScope(_ direction: Int) {
-        let all = Scope.allCases
-        var i = all.firstIndex(of: scope) ?? 0
-        for _ in all.indices {
-            i = (i + direction + all.count) % all.count
-            let s = all[i]
-            if s == .all || query.isEmpty || (counts[s] ?? 0) > 0 {
-                setScope(s)
-                return
-            }
-        }
-    }
-
     /// Esc: clear text, then reset scope, then hide.
     func escape() {
-        if !query.isEmpty {
+        if isInstructing {
+            endInstruction()
+        } else if !query.isEmpty {
             query = ""
             refresh(keepSelection: false)
         } else if scope != .all {

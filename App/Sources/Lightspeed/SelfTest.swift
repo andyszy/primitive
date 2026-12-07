@@ -32,6 +32,7 @@ final class SelfTest {
         Task { @MainActor in
             await body()
             await claudeModeSteps()
+            await instructSteps()
             await chromeSteps()
             let line = "\(failures == 0 ? "PASS" : "FAIL") self-test: \(passes) passed, \(failures) failed, \(ms(since: started)) total"
             report(line)
@@ -122,10 +123,10 @@ final class SelfTest {
         } else {
             check("⌘3 scope + detail line", t, model.scope == .claude, "no Claude sessions; scope only")
         }
-        key(48, "\t")  // ⇥ moves on from Claude
-        let afterTab = model.scope
+        key(21, "4", .command)  // ⌘4 = Windows
+        let after4 = model.scope
         key(18, "1", .command)
-        check("⇥ and ⌘1", CACurrentMediaTime(), afterTab != .claude && model.scope == .all, "")
+        check("⌘4 and ⌘1 (⇥ no longer changes scope)", CACurrentMediaTime(), after4 == .windows && model.scope == .all, "")
 
         // 6. Activation: ↵ on the Finder app row must bring Finder forward and hide the panel.
         type("finder")
@@ -277,6 +278,138 @@ final class SelfTest {
         guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(dest, image, nil)
         CGImageDestinationFinalize(dest)
+    }
+
+    // MARK: ⇥ instruct mode (dispatches go to a temp outbox through LoggingDispatcher)
+
+    private struct SearchState: Equatable {
+        var query: String, scope: Scope, selected: Int, rowIDs: [String], field: String
+    }
+
+    private var searchState: SearchState {
+        SearchState(query: model.query, scope: model.scope, selected: model.selectedIndex,
+                    rowIDs: model.rows.map(\.id), field: LauncherTextField.current?.stringValue ?? "?")
+    }
+
+    /// Top edge and the field's vertical position held; window == content; footer at the bottom.
+    private func geometryProblems(top: CGFloat, fieldY: ClosedRange<CGFloat>, _ label: String) -> [String] {
+        guard let field = LauncherTextField.current else { return ["\(label): no field"] }
+        var p: [String] = []
+        let f = panel.panel.frame
+        let ff = fieldScreenFrame(field)
+        if f.maxY != top { p.append("\(label): top moved") }
+        if ff.minY...ff.maxY != fieldY { p.append("\(label): field moved vertically") }
+        if !f.contains(ff) { p.append("\(label): field outside panel") }
+        if abs(f.height - model.measuredContentHeight) > 1 { p.append("\(label): window \(Int(f.height)) != content \(Int(model.measuredContentHeight))") }
+        let gap = f.height - model.measuredFooterFrame.maxY
+        if gap < 0 || gap > 12 { p.append("\(label): footer gap \(Int(gap))") }
+        return p
+    }
+
+    private func instructSteps() async {
+        let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("lightspeed-selftest-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: outbox) }
+        model.makeDispatcher = { LoggingDispatcher(outbox: outbox) }
+        model.dispatchStore = DispatchStore(directory: outbox)
+        var last: (DispatchRequest, Result<DispatchReceipt, any Error>)?
+        model.onDispatched = { last = ($0, $1) }
+        defer {
+            model.makeDispatcher = { Dispatchers.current() }
+            model.dispatchStore = Dispatchers.store
+            model.onDispatched = nil
+        }
+
+        // Tab row.
+        if let tab = registry.items(of: .chrome).first(where: { $0.kind == .tab && !$0.title.isEmpty }) {
+            var t = CACurrentMediaTime()
+            panel.show(mode: .global, start: t, takeKey: true)
+            _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+            type(String(tab.title.prefix(40)))
+            guard let i = model.rows.firstIndex(where: { $0.item.id == tab.id }) else {
+                panel.hide()
+                return fail("⇥ instruct on a Chrome tab", t, "tab not in results")
+            }
+            selectIndex(i)
+            try? await Task.sleep(for: .milliseconds(40))
+            guard let field = LauncherTextField.current else { return }
+            let top = panel.panel.frame.maxY
+            let ff = fieldScreenFrame(field)
+            let fieldY = ff.minY...ff.maxY
+            let before = searchState
+            var problems: [String] = []
+            key(48, "\t")
+            try? await Task.sleep(for: .milliseconds(40))
+            let entered = model.isInstructing && model.instructTarget?.id == tab.id && model.query.isEmpty && field.stringValue.isEmpty
+            problems += geometryProblems(top: top, fieldY: fieldY, "enter")
+            type("Summarise this page")
+            await capture("instruct")
+            key(53, "\u{1B}")  // esc
+            try? await Task.sleep(for: .milliseconds(40))
+            let restored = !model.isInstructing && searchState == before
+            problems += geometryProblems(top: top, fieldY: fieldY, "esc")
+            check("⇥ instruct on a Chrome tab, esc restores", t, entered && restored && problems.isEmpty,
+                  "entered=\(entered) restored=\(restored) " + (problems.isEmpty ? "top, field, content and footer held" : problems.joined(separator: "; ")))
+
+            t = CACurrentMediaTime()
+            key(48, "\t")
+            key(36, "\r")  // empty: nothing
+            let emptyIgnored = model.isInstructing && panel.isVisible
+            type("Summarise this page")
+            last = nil
+            key(36, "\r")
+            let done = await waitUntil(2) { last != nil }
+            var ok = false
+            var detail = "emptyIgnored=\(emptyIgnored) dispatched=\(done)"
+            if done, let (req, result) = last, case .success(let receipt) = result {
+                let text = (try? String(contentsOfFile: receipt.reference, encoding: .utf8)) ?? ""
+                let idLine = ChromeTabKey.parse(tab.id.key).tabID.map { "- Chrome tab id: \($0)" } ?? "- Chrome tab id: unknown"
+                ok = req.kind == .newSession && req.prompt.hasPrefix("Summarise this page\n\nTarget\n")
+                    && text.contains(req.prompt) && req.prompt.contains(idLine)
+                    && req.prompt.contains("- URL: \(tab.url?.absoluteString ?? "unknown")")
+                    && !panel.isVisible && model.dispatchStore.all.count == 1
+                detail += " promptChars=\(req.prompt.count) outboxFile=\(!text.isEmpty) stored=\(model.dispatchStore.all.count) panelHidden=\(!panel.isVisible)"
+            }
+            check("↵ dispatches the tab instruction", t, emptyIgnored && ok, detail)
+        } else {
+            report("SKIP instruct on a tab: no Chrome tab items")
+        }
+
+        // Claude session row: ⌫ on an empty field backs out; ↵ is a follow-up to that session.
+        var t = CACurrentMediaTime()
+        panel.show(mode: .global, start: t, takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        key(20, "3", .command)
+        guard let session = model.selectedRow?.item, session.kind == .session else {
+            panel.hide()
+            return report("SKIP instruct on a session: no Claude sessions")
+        }
+        let before = searchState
+        key(48, "\t")
+        let entered = model.isInstructing
+        type("x")
+        type("")
+        key(51, "\u{7F}")  // ⌫ on the now-empty field
+        let backedOut = !model.isInstructing && searchState == before
+        key(48, "\t")
+        type("Also update the README")
+        last = nil
+        key(36, "\r")
+        let done = await waitUntil(2) { last != nil }
+        let req = last?.0
+        check("⇥ on a Claude session: ⌫ backs out, ↵ follows up", t,
+              entered && backedOut && done && req?.kind == .followUp(sessionId: session.id.key) && req?.prompt == "Also update the README",
+              "entered=\(entered) backedOut=\(backedOut) dispatched=\(done) followUp=\(req.map { $0.kind == .followUp(sessionId: session.id.key) } ?? false)")
+
+        // A web row takes no instruction.
+        t = CACurrentMediaTime()
+        panel.show(mode: .global, start: t, takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        type("zzzzqq")
+        let isWeb = model.selectedRow?.item.kind == .web
+        key(48, "\t")
+        check("⇥ on a web row does nothing", t, isWeb && !model.isInstructing && model.query == "zzzzqq", "")
+        type("")
+        panel.hide()
     }
 
     // MARK: Claude ⌘L / ⌘T (rows and URLs only; no claude:// link is opened)

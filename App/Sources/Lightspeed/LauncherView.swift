@@ -15,7 +15,14 @@ struct LauncherView: View {
             searchRow.frame(height: M.field)
             chipRow.frame(height: M.chips)
             Rectangle().fill(.separator).frame(height: M.separator)
-            resultList.frame(height: model.listHeight)
+            Group {
+                if let target = model.instructTarget {
+                    TargetCard(item: target).padding(.horizontal, 8).padding(.vertical, M.listPadding / 2)
+                } else {
+                    resultList
+                }
+            }
+            .frame(height: model.listHeight)
             notices
             footer.frame(height: M.footerLine).padding(.bottom, M.footerBottomPadding)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.measuredFooterFrame = $0 }
@@ -41,6 +48,9 @@ struct LauncherView: View {
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
             }
+            if let target = model.instructTarget {
+                TargetChip(item: target)
+            }
             SearchField(model: model, placeholder: placeholder)
                 .frame(height: 30)
         }
@@ -48,6 +58,7 @@ struct LauncherView: View {
     }
 
     private var placeholder: String {
+        if model.isInstructing { return "Tell Claude what to do with this…" }
         if model.preset.isNewSession { return "New session: describe the task, or search" }
         if model.scope != .all { return "Search \(model.scope.title.lowercased())…" }
         return model.mode == .chromeNewTab ? "Search or type a URL" : "Search tabs, Claude, windows, apps, or type a URL"
@@ -68,6 +79,8 @@ struct LauncherView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).padding(.bottom, 8)
+        .opacity(model.isInstructing ? 0.35 : 1)
+        .allowsHitTesting(!model.isInstructing)
     }
 
     // MARK: list
@@ -148,19 +161,30 @@ struct LauncherView: View {
             } else {
                 "\(resultCount) result\(resultCount == 1 ? "" : "s")\(model.scope == .all ? "" : " in \(model.scope.title)")"
             }
-        return HStack(spacing: 14) {
+        if model.isInstructing {
+            return AnyView(HStack(spacing: 14) {
+                Text("Instruction for Claude").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                KeyHint(keys: ["↵"], label: "Dispatch")
+                KeyHint(keys: ["esc"], label: "Back")
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 18).padding(.trailing, 14)
+            .overlay(alignment: .top) { Divider().opacity(0.6) })
+        }
+        return AnyView(HStack(spacing: 14) {
             Text(left).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             KeyHint(keys: ["↑", "↓"], label: "Move")
             KeyHint(keys: ["↵"], label: sel.map(model.verbLabel) ?? "Open")
             if let sel, let l = model.commandLabel(sel) { KeyHint(keys: ["⌘↵"], label: l) }
             if let sel, let l = model.optionLabel(sel) { KeyHint(keys: ["⌥↵"], label: l) }
-            KeyHint(keys: ["⇥"], label: "Scope")
+            if let sel, Instructable.accepts(sel.item) { KeyHint(keys: ["⇥"], label: "Instruct") }
             KeyHint(keys: ["esc"], label: nil)
         }
         .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .padding(.leading, 18).padding(.trailing, 14)
-        .overlay(alignment: .top) { Divider().opacity(0.6) }
+        .overlay(alignment: .top) { Divider().opacity(0.6) })
     }
 }
 
@@ -315,6 +339,57 @@ private struct RowView: View {
             i = j
         }
         return out
+    }
+}
+
+/// The instruct-mode target, pinned left of the field.
+private struct TargetChip: View {
+    let item: Item
+    var body: some View {
+        HStack(spacing: 6) {
+            IconView(item: item, selected: false).scaleEffect(0.75).frame(width: 18, height: 18)
+            Text(item.title).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
+        }
+        .padding(.leading, 6).padding(.trailing, 9)
+        .frame(maxWidth: 220, minHeight: 26, maxHeight: 26, alignment: .leading)
+        .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+/// Replaces the result list in instruct mode: what the instruction is about, and what ↵ does.
+private struct TargetCard: View {
+    let item: Item
+
+    private var line: String {
+        switch item.kind {
+        case .tab: item.url?.absoluteString ?? "Chrome tab"
+        case .window: "\(item.subtitle ?? "App") · window"
+        case .app: "App" + (item.bundleID.map { " · \($0)" } ?? "")
+        case .session: item.subtitle.map { "Claude session · \($0)" } ?? "Claude session"
+        default: item.subtitle ?? ""
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            IconView(item: item, selected: false).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    if let badge = item.badge {
+                        Text(badge.uppercased()).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                Text(line).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(item.kind == .session ? "Sends this to the session" : "Starts a Claude session in the background")
+                    .font(.system(size: 12)).foregroundStyle(Color.accentColor).padding(.top, 4)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: LauncherViewModel.Metrics.card, maxHeight: LauncherViewModel.Metrics.card, alignment: .topLeading)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

@@ -251,6 +251,16 @@ final class PanelController: NSObject, NSWindowDelegate {
     func handleKey(_ e: NSEvent) -> Bool {
         if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return false }
         let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
+        if model.isInstructing {
+            switch Int(e.keyCode) {
+            case kVK_Escape: model.endInstruction()
+            case kVK_Return, kVK_ANSI_KeypadEnter: model.dispatchInstruction()
+            case kVK_Delete where model.query.isEmpty: model.endInstruction()
+            case kVK_Tab, kVK_UpArrow, kVK_DownArrow: break  // swallowed: no focus moves, no list
+            default: return false  // typing goes to the field
+            }
+            return true
+        }
         switch Int(e.keyCode) {
         case kVK_Escape:
             model.escape()
@@ -265,7 +275,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         case kVK_ANSI_P where mods == .control:
             model.move(-1)
         case kVK_Tab:
-            model.cycleScope(mods.contains(.shift) ? -1 : 1)
+            // ⇥ attaches an instruction to the selected row (scopes are ⌘1–⌘6 and the chips).
+            if !mods.contains(.shift) { model.beginInstruction() }
         default:
             // ⌘1–⌘6 jump to a chip. (A `where` on a multi-pattern case would only guard the last one.)
             let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6]

@@ -75,6 +75,7 @@ public final class ChromeSource: Source {
     struct Shared {
         var favicons: [ItemID: URL] = [:]
         var profiles: [ChromeProfileInfo] = []
+        var tabWindows: [ItemID: Int] = [:]
     }
 
     /// State the app reads synchronously (favicons, connected profiles).
@@ -96,10 +97,11 @@ public final class ChromeSource: Source {
         let (stream, continuation) = AsyncStream<[Item]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let shared = self.shared
         self.snapshots = stream
-        self.engine = Engine(configuration: configuration, continuation: continuation) { favicons, profiles in
+        self.engine = Engine(configuration: configuration, continuation: continuation) { favicons, profiles, windows in
             shared.withLock {
                 $0.favicons = favicons
                 $0.profiles = profiles
+                $0.tabWindows = windows
             }
         }
     }
@@ -117,6 +119,9 @@ public final class ChromeSource: Source {
 
     /// The tab's own favicon URL as Chrome reported it (may be a data: or chrome:// URL).
     public func faviconURL(for item: Item) -> URL? { shared.withLock { $0.favicons[item.id] } }
+
+    /// The Chrome window id of an extension tab (nil for AppleScript tabs and other items).
+    public func windowID(for item: Item) -> Int? { shared.withLock { $0.tabWindows[item.id] } }
 
     /// The tab you're looking at in Chrome, from pushed state (no round trip). Falls back to
     /// AppleScript only when no extension is connected.
@@ -172,7 +177,7 @@ public final class ChromeSource: Source {
     actor Engine {
         private let configuration: ChromeSourceConfiguration
         private let continuation: AsyncStream<[Item]>.Continuation
-        private let onPublish: @Sendable ([ItemID: URL], [ChromeProfileInfo]) -> Void
+        private let onPublish: @Sendable ([ItemID: URL], [ChromeProfileInfo], [ItemID: Int]) -> Void
         private var server: ChromeServer?
         private var eventTask: Task<Void, Never>?
         private var state = ChromeState()
@@ -185,7 +190,7 @@ public final class ChromeSource: Source {
 
         init(
             configuration: ChromeSourceConfiguration, continuation: AsyncStream<[Item]>.Continuation,
-            onPublish: @escaping @Sendable ([ItemID: URL], [ChromeProfileInfo]) -> Void
+            onPublish: @escaping @Sendable ([ItemID: URL], [ChromeProfileInfo], [ItemID: Int]) -> Void
         ) {
             self.configuration = configuration
             self.continuation = continuation
@@ -261,11 +266,12 @@ public final class ChromeSource: Source {
             diagnostics.appleScriptTabs = connected.isEmpty ? appleScriptTabs.count : 0
 
             var favicons: [ItemID: URL] = [:]
+            var windows: [ItemID: Int] = [:]
             for p in connected {
                 for t in p.tabs?.tabs ?? [] {
-                    if let s = t.favIconUrl, let u = URL(string: s) {
-                        favicons[ItemID(source: .chrome, key: "\(p.id):\(t.tabId)")] = u
-                    }
+                    let id = ItemID(source: .chrome, key: "\(p.id):\(t.tabId)")
+                    windows[id] = t.windowId
+                    if let s = t.favIconUrl, let u = URL(string: s) { favicons[id] = u }
                 }
             }
             let infos = connected.map {
@@ -273,7 +279,7 @@ public final class ChromeSource: Source {
                     id: $0.id, label: $0.label, tabCount: $0.tabs?.tabs.count ?? 0, historyCount: $0.history.count,
                     bookmarkCount: $0.bookmarks.count, extensionVersion: $0.extensionVersion)
             }
-            onPublish(favicons, infos)
+            onPublish(favicons, infos, windows)
 
             guard force || items != lastPublished else { return }
             lastPublished = items
