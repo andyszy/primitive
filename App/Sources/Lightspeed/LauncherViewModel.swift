@@ -36,6 +36,8 @@ final class LauncherViewModel {
     private(set) var waitingCount = 0
 
     @ObservationIgnored private let registry: SourceRegistry
+    /// What the user picked for what they typed; lifts those rows next time (engine rules 20–23).
+    @ObservationIgnored var picks = PickStore(file: nil)
     @ObservationIgnored var requestHide: () -> Void = {}
     /// Esc: hide, and give focus back to the page it was summoned from.
     @ObservationIgnored var requestDismiss: () -> Void = {}
@@ -168,9 +170,10 @@ final class LauncherViewModel {
         let previous = keepSelection ? selectedRow?.id : nil
         let empty = query.trimmingCharacters(in: .whitespaces).isEmpty
         let snapshot = presentationSnapshot ?? registry.snapshot
+        let now = Date()
         var result = search(
-            Query(text: query, scope: scope, mode: mode, now: Date(), maxRows: empty ? 1000 : Query.defaultMaxRows,
-                  appBundleID: thisApp?.bundleID),
+            Query(text: query, scope: scope, mode: mode, now: now, maxRows: empty ? 1000 : Query.defaultMaxRows,
+                  appBundleID: thisApp?.bundleID, learned: empty ? .none : picks.scores(for: query, now: now)),
             in: snapshot)
         if empty, scope == .all, !preset.isNewSession {
             result = RecentsDedupe.apply(result, hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
@@ -370,6 +373,7 @@ final class LauncherViewModel {
             NSSound.beep()
             return
         }
+        if !preset.isNewSession { picks.record(text: query, item: item) }
         // Hide first, then hand activation to the target app (macOS cooperative activation:
         // only the app that has it can give it away, so yield before the source activates).
         registry.noteLeavingCurrent()
