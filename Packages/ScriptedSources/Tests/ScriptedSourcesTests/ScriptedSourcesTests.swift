@@ -42,7 +42,8 @@ func strs(_ v: [String]) -> NSAppleEventDescriptor { list(v.map(s)) }
 @Test func emptyListsParseToNothing() {
     #expect(ScriptedSources.parseSafari(list([list([]), list([]), list([]), list([])])).isEmpty)
     #expect(ScriptedSources.parseSafari(list([])).isEmpty)
-    #expect(ScriptedSources.parseNotes(list([list([]), list([]), list([]), list([])])).isEmpty)
+    #expect(ScriptedSources.parseNotes(list([])).isEmpty)
+    #expect(ScriptedSources.parseNotes(list([list([s("Notes"), list([]), list([]), list([])])])).isEmpty)
 }
 
 @Test func ttyTitleLogic() {
@@ -110,17 +111,19 @@ func strs(_ v: [String]) -> NSAppleEventDescriptor { list(v.map(s)) }
 
 @Test func notesParseSkipsDeletedAndKeepsFolder() {
     let date = Date(timeIntervalSince1970: 1_790_000_000)
+    let dates = { (k: Int) in list(Array(repeating: NSAppleEventDescriptor(date: date), count: k)) }
     let d = list([
-        strs(["x-coredata://A/ICNote/p1", "x-coredata://A/ICNote/p2", "x-coredata://A/ICNote/p3"]),
-        strs(["Groceries", "", "Old"]),
-        list([NSAppleEventDescriptor(date: date), NSAppleEventDescriptor(date: date), NSAppleEventDescriptor(date: date)]),
-        strs(["Notes", "Work", "Recently Deleted"]),
+        list([s("Notes"), strs(["x-coredata://A/ICNote/p1"]), strs(["Groceries"]), dates(1)]),
+        // A folder whose dates couldn't be read still lists its notes; a repeat id is dropped.
+        list([s("Work"), strs(["x-coredata://A/ICNote/p2", "x-coredata://A/ICNote/p1"]), strs(["", "Dup"]), list([])]),
+        list([s("Recently Deleted"), strs(["x-coredata://A/ICNote/p3"]), strs(["Old"]), dates(1)]),
+        list([s("Broken")]),
     ])
     let items = ScriptedSources.parseNotes(d)
     #expect(items.count == 2)
     #expect(items[0].kind == .document && items[0].subtitle == "Notes" && items[0].keywords == ["note", "Notes"])
     #expect(items[0].lastUsed == date && !items[0].isOpen)
-    #expect(items[1].title == "New Note" && items[1].subtitle == "Work")
+    #expect(items[1].title == "New Note" && items[1].subtitle == "Work" && items[1].lastUsed == nil)
     #expect(items[0].id.key == "x-coredata://A/ICNote/p1")
 }
 

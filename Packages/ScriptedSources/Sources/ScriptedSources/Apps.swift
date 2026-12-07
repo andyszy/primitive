@@ -227,14 +227,26 @@ public enum ScriptedSources {
 
     static let notes = ScriptConfig(
         id: "notes", displayName: "Notes", bundleID: "com.apple.Notes",
-        // 4 Apple events for the whole library.
+        // Folder by folder (1 + 4 per folder Apple events). Bulk `every note` reads fail with
+        // -1700 on some libraries, and a per-folder `try` keeps one unreadable folder from
+        // blanking the rest.
         listScript: """
             tell application id "com.apple.Notes"
-                set ids to id of every note
-                set names to name of every note
-                set mods to modification date of every note
-                set folders to name of container of every note
-                return {ids, names, mods, folders}
+                set out to {}
+                repeat with f in every folder
+                    try
+                        set fname to name of f
+                        set ids to id of every note of f
+                        set names to name of every note of f
+                        try
+                            set mods to modification date of every note of f
+                        on error
+                            set mods to {}
+                        end try
+                        set end of out to {fname, ids, names, mods}
+                    end try
+                end repeat
+                return out
             end tell
             """,
         parse: { parseNotes($0) },
@@ -249,24 +261,30 @@ public enum ScriptedSources {
         },
         keepsListWhenQuit: true, mayLaunchToActivate: true)
 
+    /// `d` is a list of `{folder name, ids, names, modification dates}`, one per folder.
     static func parseNotes(_ d: NSAppleEventDescriptor) -> [Item] {
-        guard d.numberOfItems == 4, let ids = d.atIndex(1), let names = d.atIndex(2),
-            let mods = d.atIndex(3), let folders = d.atIndex(4), ids.numberOfItems > 0
-        else { return [] }
+        guard d.numberOfItems > 0 else { return [] }
         var out: [Item] = []
-        for i in 1...ids.numberOfItems {
-            guard let id = ids.atIndex(i)?.text, !id.isEmpty else { continue }
-            let folder = folders.atIndex(i)?.text ?? ""
+        var seen = Set<String>()
+        for f in 1...d.numberOfItems {
+            guard let entry = d.atIndex(f), entry.numberOfItems == 4,
+                let ids = entry.atIndex(2), let names = entry.atIndex(3), let mods = entry.atIndex(4),
+                ids.numberOfItems > 0
+            else { continue }
+            let folder = entry.atIndex(1)?.text ?? ""
             if folder == "Recently Deleted" { continue }
-            let name = names.atIndex(i)?.text ?? ""
-            out.append(
-                Item(
-                    id: ItemID(source: "notes", key: id), kind: .document,
-                    title: name.isEmpty ? "New Note" : name,
-                    subtitle: folder.isEmpty ? "Notes" : folder,
-                    keywords: ["note", folder].filter { !$0.isEmpty },
-                    lastUsed: mods.atIndex(i)?.dateValue, isOpen: false,
-                    icon: .bundleID("com.apple.Notes"), bundleID: "com.apple.Notes"))
+            for i in 1...ids.numberOfItems {
+                guard let id = ids.atIndex(i)?.text, !id.isEmpty, seen.insert(id).inserted else { continue }
+                let name = names.atIndex(i)?.text ?? ""
+                out.append(
+                    Item(
+                        id: ItemID(source: "notes", key: id), kind: .document,
+                        title: name.isEmpty ? "New Note" : name,
+                        subtitle: folder.isEmpty ? "Notes" : folder,
+                        keywords: ["note", folder].filter { !$0.isEmpty },
+                        lastUsed: mods.atIndex(i)?.dateValue, isOpen: false,
+                        icon: .bundleID("com.apple.Notes"), bundleID: "com.apple.Notes"))
+            }
         }
         return out
     }

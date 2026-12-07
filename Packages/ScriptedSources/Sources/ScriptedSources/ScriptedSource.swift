@@ -1,6 +1,10 @@
 import AppKit
 import Foundation
 import LightspeedCore
+import os
+
+/// Messages carry only source ids, counts and error codes.
+let scriptLog = Logger(subsystem: "dev.lightspeed.app", category: "scripted")
 
 public enum ScriptError: Error, Sendable, Equatable {
     case appleScript(Int)
@@ -48,7 +52,7 @@ struct ScriptEnvironment: Sendable {
         now: { Date() },
         list: { try await AppleScriptRunner.shared(for: $0.bundleID).run($0.listScript, $0.parse) },
         run: { c, s in try await AppleScriptRunner.shared(for: c.bundleID).run(s) { _ in () } },
-        log: { NSLog("%@", $0) })
+        log: { scriptLog.notice("\($0, privacy: .public)") })
 }
 
 /// Serial AppleScript execution, one queue per app so a hung app can't block another.
