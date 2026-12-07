@@ -146,7 +146,7 @@ struct LauncherView: View {
         if model.accessibilityNeeded {
             NoticeRow(
                 symbol: "hand.raised",
-                text: "Primitive needs Accessibility access to see and switch windows in other apps.",
+                text: "Primitive needs Device Control and Data Access to see and switch windows in other apps. Turn it on in System Settings › Privacy & Security.",
                 button: "Allow…", action: model.requestAccessibility)
         }
     }

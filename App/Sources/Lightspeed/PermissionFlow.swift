@@ -32,7 +32,7 @@ enum PermissionKind: Int, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .accessibility: "Accessibility"
+        case .accessibility: "Device Control and Data Access"
         case .automationChrome: "Automation → Google Chrome"
         case .automationSystemEvents: "Automation → System Events"
         case .appDataChrome: "Data from other apps → Chrome"

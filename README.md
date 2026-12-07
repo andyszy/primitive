@@ -30,7 +30,7 @@ Primitive also takes over ⌘L, ⌘T and ⇧⌘A in any app, so those open the p
 ## Requirements
 
 - macOS 27
-- Accessibility permission, which Primitive asks for the first time you open it. It needs this to see windows and to raise the one you pick.
+- Device Control and Data Access (System Settings › Privacy & Security, called Accessibility before macOS 27), which Primitive asks for the first time you open it. It needs this to see windows and to raise the one you pick.
 - For Chrome tabs: the Primitive Helper extension, which is optional. Without it Primitive falls back to AppleScript for tabs, and you lose history, bookmarks and profile names. Setup steps are in [Chrome/README.md](Chrome/README.md).
 
 ## Privacy
