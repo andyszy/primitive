@@ -37,9 +37,28 @@ final class LauncherPanel: NSPanel {
         super.sendEvent(event)
     }
 
-    // Swallow the system beep for unhandled ⌘-keys.
+    // The standard editing keys for the omnibox (an agent app has no Edit menu to route them),
+    // then swallow the system beep for any other unhandled ⌘-key.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        super.performKeyEquivalent(with: event) || event.modifierFlags.contains(.command)
+        if event.type == .keyDown, let action = Self.editAction(for: event),
+            NSApp.sendAction(action, to: nil, from: self)
+        {
+            return true
+        }
+        return super.performKeyEquivalent(with: event) || event.modifierFlags.contains(.command)
+    }
+
+    static func editAction(for event: NSEvent) -> Selector? {
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        switch (mods, event.charactersIgnoringModifiers?.lowercased() ?? "") {
+        case (.command, "a"): return #selector(NSText.selectAll(_:))
+        case (.command, "c"): return #selector(NSText.copy(_:))
+        case (.command, "x"): return #selector(NSText.cut(_:))
+        case (.command, "v"): return #selector(NSText.paste(_:))
+        case (.command, "z"): return Selector(("undo:"))
+        case ([.command, .shift], "z"): return Selector(("redo:"))
+        default: return nil
+        }
     }
 }
 

@@ -19,7 +19,9 @@ public enum PanelPreset: Sendable, Equatable {
 
 /// The apps whose ⌘L / ⌘T Lightspeed takes over while they are frontmost.
 public struct TakeoverApp: Sendable, Equatable {
-    public enum Kind: Sendable, Equatable { case chrome, claude }
+    /// `plain`: apps whose own ⌘L / ⌘T are expendable (⌘T only makes tabs nobody needs);
+    /// both keys just open the panel, as ⌘Space does.
+    public enum Kind: Sendable, Equatable { case chrome, claude, plain }
     public let bundleID: String
     public let name: String
     public let kind: Kind
@@ -28,7 +30,9 @@ public struct TakeoverApp: Sendable, Equatable {
 
     public static let chrome = TakeoverApp(bundleID: "com.google.Chrome", name: "Chrome", kind: .chrome, defaultOn: false)
     public static let claude = TakeoverApp(bundleID: "com.anthropic.claudefordesktop", name: "Claude", kind: .claude, defaultOn: true)
-    public static let all: [TakeoverApp] = [.chrome, .claude]
+    public static let finder = TakeoverApp(bundleID: "com.apple.finder", name: "Finder", kind: .plain, defaultOn: true)
+    public static let terminal = TakeoverApp(bundleID: "com.apple.Terminal", name: "Terminal", kind: .plain, defaultOn: true)
+    public static let all: [TakeoverApp] = [.chrome, .claude, .finder, .terminal]
 
     public static func app(for bundleID: String?) -> TakeoverApp? { all.first { $0.bundleID == bundleID } }
 }

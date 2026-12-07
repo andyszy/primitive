@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .chromeNewTab: self?.summon(.chromeNewTab, start: start)
                 case .claudeSwitch: self?.summon(.global, preset: .claudeSwitch, start: start)
                 case .claudeNewSession: self?.summon(.global, preset: .claudeNewSession(folder: nil), start: start)
+                case .global: self?.summon(.global, start: start)
                 }
             }
             takeover.start()

@@ -98,11 +98,11 @@ enum SpotlightShortcut {
 
 /// What a taken-over ⌘L / ⌘T asks for.
 enum TakeoverRequest {
-    case chromeAddressBar, chromeNewTab, claudeSwitch, claudeNewSession
+    case chromeAddressBar, chromeNewTab, claudeSwitch, claudeNewSession, global
 }
 
 /// ⌘L / ⌘T while a listed app is frontmost (TakeoverApp.all), each behind its own switch
-/// (`takeover.<bundle id>`: Chrome off by default, Claude on). The two hotkeys are registered
+/// (`takeover.<bundle id>`: Chrome off by default; Claude, Finder, Terminal on). The two hotkeys are registered
 /// only while such an app is frontmost and released as soon as it isn't.
 @MainActor
 final class AppTakeover {
@@ -145,6 +145,7 @@ final class AppTakeover {
         switch app.kind {
         case .chrome: [(.commandL, .chromeAddressBar), (.commandT, .chromeNewTab)]
         case .claude: [(.commandL, .claudeSwitch), (.commandT, .claudeNewSession)]
+        case .plain: [(.commandL, .global), (.commandT, .global)]
         }
     }
 

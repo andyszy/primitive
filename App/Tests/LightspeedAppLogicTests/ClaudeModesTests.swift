@@ -45,6 +45,8 @@ import Testing
         #expect(TakeoverApp.app(for: "com.anthropic.claudefordesktop")?.defaultOn == true)
         #expect(TakeoverApp.app(for: "com.google.Chrome")?.defaultOn == false)
         #expect(TakeoverApp.claude.defaultsKey == "takeover.com.anthropic.claudefordesktop")
-        #expect(TakeoverApp.app(for: "com.apple.finder") == nil)
+        #expect(TakeoverApp.app(for: "com.apple.finder")?.kind == .plain)
+        #expect(TakeoverApp.app(for: "com.apple.Terminal")?.defaultOn == true)
+        #expect(TakeoverApp.app(for: "com.apple.Safari") == nil)
     }
 }
