@@ -5,6 +5,7 @@ import LightspeedAppLogic
 import LightspeedCore
 import LightspeedEngine
 import SystemSources
+import AgentAppSources
 
 // MARK: - Composition root
 //
@@ -28,6 +29,7 @@ enum Composition {
         chromeSource = chrome
         return [
             ClaudeSource(),  // .standard config
+        ] + AgentAppSources.all() + [  // ChatGPT and GitHub Copilot sessions
             AppsSource(),
             windows,
             chrome,  // tabs, history, bookmarks (extension), AppleScript tabs as a fallback
@@ -48,7 +50,7 @@ extension Scope: @retroactive Identifiable {
         switch self {
         case .all: "All"
         case .tabs: "Tabs"
-        case .claude: "Claude"
+        case .claude: "Sessions"
         case .windows: "Windows"
         case .apps: "Apps"
         case .web: "Web"
@@ -317,7 +319,7 @@ final class SourceRegistry {
             for it in items {
                 // Chrome tabs only: they decide whether Chrome window rows are redundant.
                 if it.kind == .tab, it.id.source != .browser { tabs = true }
-                if it.kind == .session {
+                if it.kind == .session, it.id.source == .claude {
                     sessions = true
                     if it.status == .waiting { waiting += 1 }
                 }

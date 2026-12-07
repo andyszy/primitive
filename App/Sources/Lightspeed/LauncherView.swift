@@ -323,7 +323,7 @@ private struct RowView: View {
     private var kindLabel: String {
         switch item.kind {
         case .tab: "Tab"
-        case .session: "Claude"
+        case .session: item.id.source == .claude ? "Claude" : (item.id.source == .chatgpt ? "ChatGPT" : "Copilot")
         case .window: "Window"
         case .app: "App"
         case .history: "History"

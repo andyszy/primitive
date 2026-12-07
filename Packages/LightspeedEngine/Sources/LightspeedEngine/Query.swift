@@ -21,13 +21,13 @@ public enum Scope: Hashable, Sendable, CaseIterable {
     case all
     /// Chrome tabs (`ItemKind.tab`).
     case tabs
-    /// Claude sessions (`ItemKind.session`).
+    /// AI sessions (`ItemKind.session`): Claude, ChatGPT, Copilot. Shown as "Sessions".
     case claude
     case windows
     case apps
     /// History, bookmarks and synthetic web rows.
     case web
-    /// Windows and pages of the app the panel was summoned over (`Query.appBundleID`).
+    /// Sessions, windows and pages of the app the panel was summoned over (`Query.appBundleID`).
     /// Empty when the query names no app.
     case thisApp
 
@@ -41,7 +41,7 @@ public enum Scope: Hashable, Sendable, CaseIterable {
         case .windows: kind == .window
         case .apps: kind == .app
         case .web: kind == .history || kind == .bookmark || kind == .web
-        case .thisApp: kind == .window || kind == .tab
+        case .thisApp: kind == .window || kind == .tab || kind == .session
         }
     }
 }

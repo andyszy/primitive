@@ -46,7 +46,8 @@ public struct ClaudeItemMapper: Sendable {
             lastUsed: record.lastUsed,
             status: status,
             isOpen: process != nil,
-            icon: icon
+            icon: icon,
+            bundleID: { if case .bundleID(let b) = icon { return b } else { return nil } }()
         )
     }
 

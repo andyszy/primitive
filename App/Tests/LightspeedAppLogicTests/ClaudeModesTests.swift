@@ -67,7 +67,7 @@ import Testing
 
     @Test func presetScopes() {
         #expect(PanelPreset.none.scope == .all)
-        #expect(PanelPreset.claudeSwitch.scope == .claude && PanelPreset.claudeSwitch.isClaude)
+        #expect(PanelPreset.claudeSwitch.scope == .thisApp && PanelPreset.claudeSwitch.isClaude)
         #expect(PanelPreset.tabs.scope == .tabs && !PanelPreset.tabs.isClaude)
         #expect(PanelPreset.claudeNewSession(folder: nil).scope == .all)
     }

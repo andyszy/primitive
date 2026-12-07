@@ -14,8 +14,9 @@ final class LauncherViewModel {
     private(set) var preset: PanelPreset = .none
     /// Set when ⌘L / ⌘T came from one of Lightspeed's own page windows.
     private(set) var origin: PageOrigin = .elsewhere
-    /// The app the panel was summoned over, when it has no scope of its own (not Chrome,
-    /// Claude or Lightspeed): drives the "this app" chip, titled with the app's name.
+    /// The app the panel was summoned over (not Chrome, which has Tabs, nor Lightspeed): drives
+    /// the "this app" chip, titled with the app's name. In Claude, ChatGPT or Copilot it lists
+    /// that app's sessions.
     private(set) var thisApp: (bundleID: String, name: String)?
     private(set) var rows: [ResultRow] = []
     private(set) var counts: [Scope: Int] = [:]
@@ -279,7 +280,7 @@ final class LauncherViewModel {
 
     static func thisApp(_ app: NSRunningApplication?) -> (bundleID: String, name: String)? {
         guard let app, let bid = app.bundleIdentifier,
-            ![TakeoverApp.chrome.bundleID, TakeoverApp.claude.bundleID, TakeoverApp.ownBundleID].contains(bid)
+            ![TakeoverApp.chrome.bundleID, TakeoverApp.ownBundleID].contains(bid)
         else { return nil }
         return (bid, app.localizedName ?? bid)
     }

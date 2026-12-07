@@ -7,7 +7,7 @@ import LightspeedEngine
 public enum PanelPreset: Sendable, Equatable {
     /// ⌘Space, or a Chrome mode (those are engine SummonModes).
     case none
-    /// ⇧⌘A in Claude: the Claude scope, current session first, the previous one selected.
+    /// ⇧⌘A in Claude: Claude's own sessions (this-app scope), current first, the previous one selected.
     case claudeSwitch
     /// ⇧⌘A in Chrome (in place of Chrome's Search Tabs): the Tabs scope.
     case tabs
@@ -26,7 +26,7 @@ public enum PanelPreset: Sendable, Equatable {
     /// The scope chip the panel opens on.
     public var scope: Scope {
         switch self {
-        case .claudeSwitch: .claude
+        case .claudeSwitch: .thisApp
         case .tabs: .tabs
         case .thisApp: .thisApp
         case .none, .claudeNewSession: .all

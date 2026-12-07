@@ -161,6 +161,22 @@ actor ControlCommands {
         if args == ["dispatch", "status"] { return await MainActor.run { AdoptionWatcher.shared.statusText() } }
         if args.first == "dispatch", args.dropFirst().first == "test-tab" { return await testTab(Array(args.dropFirst())) }
         if args.first == "close-test" { return await closeTest(Array(args.dropFirst())) }
+        // count <source>: how many items a source publishes (a number only).
+        if args.count == 2, args[0] == "count" {
+            let items = await itemsOf(SourceID(rawValue: args[1]))
+            let running = items.filter { $0.status == .running }.count
+            return "items=\(items.count) running=\(running)"
+        }
+        // shown <source> <key>: whether a window of the item's app now has the item's title
+        // (yes/no only), to check a deep link opened the right session.
+        if args.count == 3, args[0] == "shown" {
+            guard let item = await itemsOf(SourceID(rawValue: args[1])).first(where: { $0.id.key == args[2] }) else {
+                return "error: no such item"
+            }
+            let windows = await itemsOf(.windows).filter { $0.bundleID == item.bundleID }
+            let hit = windows.contains { $0.title == item.title || $0.title.contains(item.title) }
+            return "windows=\(windows.count) shown=\(hit ? "yes" : "no")"
+        }
         // browser status | close-all: Lightspeed's own pages (counts only).
         if args == ["browser", "status"] {
             return await MainActor.run {
