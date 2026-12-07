@@ -236,9 +236,9 @@ public final class ChromeSource: Source {
         }
     }
 
-    /// Brings Chrome to the front.
-    @MainActor static func activateChrome() {
-        NSRunningApplication.runningApplications(withBundleIdentifier: ChromeItemMapper.bundleID).first?.activate()
+    /// Brings the browser (Google Chrome unless given another Chromium browser) to the front.
+    @MainActor static func activateChrome(_ bundleID: String = ChromeItemMapper.bundleID) {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.activate()
     }
 
     // MARK: - Engine
@@ -250,7 +250,8 @@ public final class ChromeSource: Source {
         private var server: ChromeServer?
         private var eventTask: Task<Void, Never>?
         private var state = ChromeState()
-        private let profileColors = ChromeProfileColors()
+        /// One reader per browser that has a profile, made on first use.
+        private var profileColors: [String: ChromeProfileColors] = [:]
         private var appleScriptTabs: [AppleScriptTab] = []
         private var pending: [String: (connection: Int, continuation: CheckedContinuation<ChromeReply, Error>)] = [:]
         private var lastPublished: [Item]?
@@ -328,7 +329,7 @@ public final class ChromeSource: Source {
 
         private func publish(force: Bool = false) {
             let items = ChromeItemMapper.items(
-                from: state, appleScriptTabs: appleScriptTabs, profileColors: profileColors.current())
+                from: state, appleScriptTabs: appleScriptTabs, profileColors: currentProfileColors())
             let connected = state.connectedProfiles
             diagnostics.connectedProfiles = connected.count
             diagnostics.tabs = items.count { $0.kind == .tab }
@@ -356,6 +357,20 @@ public final class ChromeSource: Source {
             lastPublished = items
             diagnostics.snapshotsPublished += 1
             continuation.yield(items)
+        }
+
+        private func currentProfileColors() -> [String: [String: UInt32]] {
+            var out: [String: [String: UInt32]] = [:]
+            for browser in Set(state.connectedProfiles.map(\.browser)) {
+                let reader = profileColors[browser] ?? {
+                    let r = ChromeProfileColors(
+                        url: (ChromiumBrowsers.browser(bundleID: browser) ?? ChromiumBrowsers.chrome).localStateURL())
+                    profileColors[browser] = r
+                    return r
+                }()
+                out[browser] = reader.current()
+            }
+            return out
         }
 
         // MARK: Commands
@@ -447,7 +462,7 @@ public final class ChromeSource: Source {
         func navigateCurrentTab(to url: URL) async throws {
             if let p = state.mostRecentProfile, let c = p.connection {
                 _ = try await send(.navigateActiveTab(url: url.absoluteString), connection: c)
-                await ChromeSource.activateChrome()
+                await ChromeSource.activateChrome(p.browser)
             } else if configuration.appleScriptFallback {
                 try await AppleScriptTabs.navigateFrontTab(to: url)
             } else {
@@ -458,7 +473,7 @@ public final class ChromeSource: Source {
         func openTab(_ url: URL, active: Bool) async throws {
             if let p = state.mostRecentProfile, let c = p.connection {
                 _ = try await send(.openTab(url: url.absoluteString, active: active), connection: c)
-                if active { await ChromeSource.activateChrome() }
+                if active { await ChromeSource.activateChrome(p.browser) }
             } else {
                 try await Self.openWithChrome(url)
             }
@@ -508,7 +523,7 @@ public final class ChromeSource: Source {
                         _ = try await send(.moveTabToNewWindow(tabId: tabId, popup: false), connection: c)
                     }
                 }
-                await ChromeSource.activateChrome()
+                await ChromeSource.activateChrome(state.profiles[pid]?.browser ?? ChromeItemMapper.bundleID)
             }
         }
 

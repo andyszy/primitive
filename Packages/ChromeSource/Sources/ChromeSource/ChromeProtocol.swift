@@ -146,6 +146,8 @@ public enum ChromeInbound: Sendable, Equatable {
     case bookmarks(profileInstanceId: String, profileLabel: String?, items: [ChromeBookmark])
     case history(profileInstanceId: String, profileLabel: String?, items: [ChromeHistoryEntry])
     case reply(ChromeReply)
+    /// From the native host, not the extension: the browser that started it (Chrome, Arc, …).
+    case hostInfo(browserBundleID: String)
     case unknown(String)
 
     public var profileInstanceId: String? {
@@ -153,7 +155,7 @@ public enum ChromeInbound: Sendable, Equatable {
         case .hello(let h): h.profileInstanceId
         case .tabs(let t): t.profileInstanceId
         case .bookmarks(let id, _, _), .history(let id, _, _): id
-        case .reply, .unknown: nil
+        case .reply, .hostInfo, .unknown: nil
         }
     }
 
@@ -162,13 +164,13 @@ public enum ChromeInbound: Sendable, Equatable {
         case .hello(let h): h.profileLabel
         case .tabs(let t): t.profileLabel
         case .bookmarks(_, let l, _), .history(_, let l, _): l
-        case .reply, .unknown: nil
+        case .reply, .hostInfo, .unknown: nil
         }
     }
 }
 
 extension ChromeInbound: Decodable {
-    private enum Keys: String, CodingKey { case type, profileInstanceId, profileLabel, items }
+    private enum Keys: String, CodingKey { case type, profileInstanceId, profileLabel, items, browserBundleID }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -187,6 +189,7 @@ extension ChromeInbound: Decodable {
                 profileLabel: try c.decodeIfPresent(String.self, forKey: .profileLabel),
                 items: try c.decode([ChromeHistoryEntry].self, forKey: .items))
         case "reply": self = .reply(try ChromeReply(from: decoder))
+        case "hostInfo": self = .hostInfo(browserBundleID: try c.decode(String.self, forKey: .browserBundleID))
         default: self = .unknown(type)
         }
     }

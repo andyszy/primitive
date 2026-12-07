@@ -49,9 +49,15 @@ public final class ChromeHostRelay: @unchecked Sendable {
     public struct Configuration: Sendable {
         public var socketPath: String
         public var retryInterval: TimeInterval
-        public init(socketPath: String = UnixSocket.defaultPath(), retryInterval: TimeInterval = 1) {
+        /// The browser that started the host (`LaunchingApp`), sent to the app first on every
+        /// connection as `{"type":"hostInfo","browserBundleID":…}`. Nil sends nothing.
+        public var browserBundleID: String?
+        public init(
+            socketPath: String = UnixSocket.defaultPath(), retryInterval: TimeInterval = 1, browserBundleID: String? = nil
+        ) {
             self.socketPath = socketPath
             self.retryInterval = retryInterval
+            self.browserBundleID = browserBundleID
         }
     }
 
@@ -133,6 +139,11 @@ public final class ChromeHostRelay: @unchecked Sendable {
         }
     }
 
+    private func hostInfoMessage() -> Data? {
+        guard let id = configuration.browserBundleID else { return nil }
+        return try? JSONSerialization.data(withJSONObject: ["type": "hostInfo", "browserBundleID": id], options: [.sortedKeys])
+    }
+
     // MARK: app -> Chrome
 
     private func connectLoop() {
@@ -153,6 +164,7 @@ public final class ChromeHostRelay: @unchecked Sendable {
                 return
             }
             socketFD = fd
+            if let info = hostInfoMessage() { _ = try? UnixSocket.writeAll(fd, Frame.encode(info)) }
             var replayed = 0
             for type in Self.stateTypes {
                 guard let message = latest[type] else { continue }

@@ -6,6 +6,9 @@ public struct ChromeProfileState: Sendable, Equatable {
     public var label: String
     /// The profile's Google account, from the helper's hello (used to find its color).
     public var email: String?
+    /// The Chromium browser this profile lives in, as its native host reported it. Nil for
+    /// Google Chrome when the host is older than multi-browser support.
+    public var browserBundleID: String?
     /// The host connection this profile speaks through, nil once it has gone.
     public var connection: Int?
     public var extensionVersion: String?
@@ -18,18 +21,28 @@ public struct ChromeProfileState: Sendable, Equatable {
     public var lastFocusedAt: Double = 0
 
     public var isConnected: Bool { connection != nil }
+    /// The browser's bundle id, Google Chrome when unknown.
+    public var browser: String { browserBundleID ?? ChromiumBrowsers.chrome.bundleID }
 }
 
 /// Pure reduction of wire messages into per-profile state. No I/O, no clock unless passed.
 public struct ChromeState: Sendable, Equatable {
     public private(set) var profiles: [String: ChromeProfileState] = [:]
     private var connectionProfile: [Int: String] = [:]
+    private var connectionBrowser: [Int: String] = [:]
 
     public init() {}
 
     /// Applies one message from a host connection. Returns true when anything visible changed.
     @discardableResult
     public mutating func apply(_ message: ChromeInbound, connection: Int, now: Date = Date()) -> Bool {
+        if case .hostInfo(let browser) = message {
+            connectionBrowser[connection] = browser
+            guard let pid = connectionProfile[connection], var p = profiles[pid], p.browserBundleID != browser else { return false }
+            p.browserBundleID = browser
+            profiles[pid] = p
+            return true
+        }
         guard let pid = message.profileInstanceId else { return false }
         let before = profiles[pid]
         var p = before ?? ChromeProfileState(id: pid, label: "Chrome")
@@ -43,6 +56,7 @@ public struct ChromeState: Sendable, Equatable {
             disconnect(profile: other)
         }
         connectionProfile[connection] = pid
+        if let browser = connectionBrowser[connection] { p.browserBundleID = browser }
         if let label = message.profileLabel?.trimmingCharacters(in: .whitespaces), !label.isEmpty {
             p.label = label
         }
@@ -57,7 +71,7 @@ public struct ChromeState: Sendable, Equatable {
             p.bookmarks = items
         case .history(_, _, let items):
             p.history = items
-        case .reply, .unknown:
+        case .reply, .hostInfo, .unknown:
             break
         }
         profiles[pid] = p
@@ -67,6 +81,7 @@ public struct ChromeState: Sendable, Equatable {
     /// The connection closed: forget which profile it was and drop that profile's tabs.
     @discardableResult
     public mutating func disconnect(_ connection: Int) -> Bool {
+        connectionBrowser[connection] = nil
         guard let pid = connectionProfile.removeValue(forKey: connection) else { return false }
         guard profiles[pid]?.connection == connection else { return false }
         return disconnect(profile: pid)
