@@ -35,8 +35,8 @@ public enum PanelPreset: Sendable, Equatable {
     public var isNewSession: Bool { if case .claudeNewSession = self { true } else { false } }
 }
 
-/// The apps whose ⌘L / ⌘T / ⇧⌘A Lightspeed takes over while they are frontmost. With the
-/// every-app switch on (the default) that is every app but Lightspeed; otherwise only the listed
+/// The apps whose ⌘L / ⌘T / ⇧⌘A Primitive takes over while they are frontmost. With the
+/// every-app switch on (the default) that is every app but Primitive; otherwise only the listed
 /// apps, each behind its own switch.
 public struct TakeoverApp: Sendable, Equatable {
     /// `plain`: apps whose own ⌘L / ⌘T are expendable (⌘T only makes tabs nobody needs);
@@ -50,8 +50,8 @@ public struct TakeoverApp: Sendable, Equatable {
 
     /// `takeover.everywhere`: take the keys over in every app (on by default).
     public static let everywhereKey = "takeover.everywhere"
-    /// Never taken over: Lightspeed's own page windows handle ⌘L / ⌘T themselves.
-    public static let ownBundleID = "dev.lightspeed.app"
+    /// Never taken over: Primitive's own page windows handle ⌘L / ⌘T themselves.
+    public static let ownBundleID = "com.useprimitive.app"
 
     /// The app whose keys to take over, given the frontmost app and the switches.
     public static func resolve(

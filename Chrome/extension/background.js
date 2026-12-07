@@ -1,5 +1,5 @@
-// Lightspeed Helper: pushes this profile's tabs, bookmarks and history to the
-// Lightspeed app through the native messaging host, and runs the commands it sends back.
+// Primitive Helper: pushes this profile's tabs, bookmarks and history to the
+// Primitive app through the native messaging host, and runs the commands it sends back.
 //
 // Wire messages (extension -> host -> app), every one tagged with profileInstanceId:
 //   hello, tabs, bookmarks, history, reply
@@ -9,7 +9,7 @@
 
 'use strict';
 
-const HOST_NAME = 'dev.lightspeed.chrome';
+const HOST_NAME = 'com.useprimitive.chrome';
 const PROTOCOL_VERSION = 1;
 const SNAPSHOT_DEBOUNCE_MS = 50;
 const HISTORY_DEBOUNCE_MS = 5000;
@@ -18,8 +18,8 @@ const HISTORY_DAYS = 90;
 const HISTORY_MAX = 3000;
 const BACKOFF_MIN_MS = 1000;
 const BACKOFF_MAX_MS = 60000;
-const KEEPALIVE_ALARM = 'lightspeed-keepalive';
-const HISTORY_ALARM = 'lightspeed-history';
+const KEEPALIVE_ALARM = 'primitive-keepalive';
+const HISTORY_ALARM = 'primitive-history';
 
 let port = null;
 let backoffMs = BACKOFF_MIN_MS;

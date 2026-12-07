@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightspeed's icon: the Phoenician letter aleph (U+10900), mirrored to point right.
+"""Primitive's icon: the Phoenician letter aleph (U+10900), mirrored to point right.
 
 Phoenician ran right to left, so the real glyph's chevron points left. Early Greek scribes
 mirrored letters when the writing direction flipped, and this icon does the same: the chevron
@@ -13,7 +13,7 @@ sizes get slightly heavier strokes. `sips` isn't needed; `iconutil` packs the .i
     python3 App/Resources/make_icon.py --sheet     # variants/*.png and icon-variants.png
 
 Variants:
-    A  white aleph on the Lightspeed blue gradient (matches the Chrome helper)
+    A  white aleph on the Primitive blue gradient (matches the Chrome helper)
     B  dark ink aleph pressed into warm limestone
     C  cream aleph on terracotta, an ancient pigment palette
     D  cream aleph on a graphite keycap: a launcher you drive from the keyboard
@@ -206,7 +206,7 @@ def mix(a, b, t):
 
 VARIANTS = {
     "A": dict(
-        desc="white aleph on the Lightspeed blue gradient",
+        desc="white aleph on the Primitive blue gradient",
         top=hexrgb("0A6CFF"), bottom=hexrgb("004FDB"),
         ink=(255, 255, 255), weight=0.140, height=0.52,
         glyph_shadow=0.20, sheen=0.06,
@@ -408,7 +408,7 @@ def fill(canvas, cw, x0, y0, x1, y1, rgb):
 # ---------------------------------------------------------------- outputs
 
 def build_icns(key, out):
-    work = tempfile.mkdtemp(prefix="lightspeed-icon-")
+    work = tempfile.mkdtemp(prefix="primitive-icon-")
     try:
         iconset = os.path.join(work, "AppIcon.iconset")
         os.mkdir(iconset)

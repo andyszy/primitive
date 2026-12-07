@@ -1,7 +1,7 @@
 import Foundation
 import LightspeedCore
 
-/// Turns a store snapshot into Lightspeed items. Pure; no I/O.
+/// Turns a store snapshot into Primitive items. Pure; no I/O.
 public struct ClaudeItemMapper: Sendable {
     public var homeDirectory: String
     public var icon: LightspeedCore.ItemIcon

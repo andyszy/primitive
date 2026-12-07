@@ -14,17 +14,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let chromeHelperWindow = ChromeHelperWindowController()
     private lazy var settingsWindow = SettingsWindowController(
         onInstallChromeHelper: { [weak self] in self?.chromeHelperWindow.show() })
-    private static let requestPermissionsNote = Notification.Name("dev.lightspeed.app.requestPermissions")
+    private static let requestPermissionsNote = Notification.Name("com.useprimitive.app.requestPermissions")
 
     /// `--request-permissions`: open the one-shot permissions window at launch.
     private let requestPermissions = CommandLine.arguments.contains("--request-permissions")
 
     /// `--show-once`: show the panel a few times without taking keyboard focus, log show
-    /// latency, then quit. Set LIGHTSPEED_SNAPSHOT=/path.png to also dump the panel content.
+    /// latency, then quit. Set PRIMITIVE_SNAPSHOT=/path.png to also dump the panel content.
     private let showOnce = CommandLine.arguments.contains("--show-once")
     /// `--self-test`: in-process end-to-end test (see SelfTest.swift); exits 0/1.
     private let selfTest = CommandLine.arguments.contains("--self-test")
-    /// `lightspeed-ctl`'s socket; not started on debug runs.
+    /// `primitive-ctl`'s socket; not started on debug runs.
     private var control: ControlServer?
     /// The ⌘Space registration, once one succeeds.
     private var commandSpaceID: UInt32?
@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showPanelOnFirstLaunch()
     }
 
-    /// The very first launch shows the panel once, so a new user sees that Lightspeed is
+    /// The very first launch shows the panel once, so a new user sees that Primitive is
     /// running and gets its notices (Accessibility, and ⌥Space while Spotlight has ⌘Space)
     /// instead of only a bolt in the menu bar.
     private func showPanelOnFirstLaunch() {
@@ -220,11 +220,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.show(mode: mode, preset: preset, start: start)
     }
 
-    /// ⌘L / ⌘T in a Lightspeed page: the panel as that page's address bar, or for a new page.
+    /// ⌘L / ⌘T in a Primitive page: the panel as that page's address bar, or for a new page.
     /// Esc gives focus back to the page.
     func summon(from page: PageWindowController, _ what: Browser.PageSummon) {
         let start = CACurrentMediaTime()
-        let origin = PageOrigin.lightspeedPage(page.id)
+        let origin = PageOrigin.primitivePage(page.id)
         switch what {
         case .addressBar:
             let url = page.currentURL
@@ -308,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await reportChrome()
             for i in 0..<4 {
                 panel.show(mode: .global, start: CACurrentMediaTime(), takeKey: false)
-                let snapshot = i == 0 ? ProcessInfo.processInfo.environment["LIGHTSPEED_SNAPSHOT"] : nil
+                let snapshot = i == 0 ? ProcessInfo.processInfo.environment["PRIMITIVE_SNAPSHOT"] : nil
                 if snapshot != nil { Log.notice("show-once: panel window id \(panel.panel.windowNumber)") }
                 // With a snapshot requested, the first show stays up longer so an external
                 // `screencapture -l <id>` can grab the real glass.

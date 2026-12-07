@@ -44,7 +44,7 @@ struct LauncherView: View {
             if model.mode != .global || model.preset.isNewSession {
                 Text(model.preset.isNewSession ? "New session" : model.mode.isAddressBar
                      ? (model.origin.pageID != nil ? "Current page" : "Current tab")
-                     : (model.origin.pageID != nil || Browser.engine == .lightspeed ? "New page" : "New tab"))
+                     : (model.origin.pageID != nil || Browser.engine == .primitive ? "New page" : "New tab"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -140,13 +140,13 @@ struct LauncherView: View {
         if let combo = model.hotkeyFallback {
             NoticeRow(
                 symbol: "keyboard",
-                text: "Spotlight has ⌘Space, so Lightspeed is on \(combo.display). Turn off Spotlight's shortcut to switch.",
+                text: "Spotlight has ⌘Space, so Primitive is on \(combo.display). Turn off Spotlight's shortcut to switch.",
                 button: "Keyboard Shortcuts…", action: model.openKeyboardShortcutsSettings)
         }
         if model.accessibilityNeeded {
             NoticeRow(
                 symbol: "hand.raised",
-                text: "Lightspeed needs Accessibility access to see and switch windows in other apps.",
+                text: "Primitive needs Accessibility access to see and switch windows in other apps.",
                 button: "Allow…", action: model.requestAccessibility)
         }
     }
@@ -157,9 +157,9 @@ struct LauncherView: View {
         let left: String =
             if model.query.isEmpty {
                 switch model.mode {
-                case .global: "Lightspeed"
-                case .chromeAddressBar(_): "Lightspeed · from ⌘L"
-                case .chromeNewTab: "Lightspeed · from ⌘T"
+                case .global: "Primitive"
+                case .chromeAddressBar(_): "Primitive · from ⌘L"
+                case .chromeNewTab: "Primitive · from ⌘T"
                 }
             } else {
                 "\(resultCount) result\(resultCount == 1 ? "" : "s")\(model.scope == .all ? "" :  " in \(model.title(for: model.scope))")"

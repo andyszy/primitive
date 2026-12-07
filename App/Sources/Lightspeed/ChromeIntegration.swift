@@ -19,11 +19,15 @@ enum ChromeIntegration {
     static var hostPath: String { NativeHostInstaller.hostPath(inAppBundle: Bundle.main.bundleURL) }
     static var manifestURL: URL { NativeHostInstaller.manifestURL(in: NativeHostInstaller.manifestDirectory()) }
 
-    /// Writes ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/dev.lightspeed.chrome.json,
+    /// Writes ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.useprimitive.chrome.json,
     /// and only when it is missing or points somewhere else. That one file is the only thing
-    /// Lightspeed writes in Chrome's folder.
+    /// Primitive writes in Chrome's folder. Also deletes the file the app wrote under its old
+    /// name (dev.lightspeed.chrome.json) if it is still there.
     static func installRegistrationIfNeeded() {
         let path = hostPath
+        for old in NativeHostInstaller.removeLegacyRegistrations() {
+            Log.notice("chrome: removed old helper registration \(old.lastPathComponent)")
+        }
         guard FileManager.default.isExecutableFile(atPath: path) else {
             Log.error("chrome: host binary missing from the bundle; registration skipped")
             return
@@ -54,7 +58,7 @@ enum ChromeIntegration {
 
     /// The helper's Chrome Web Store listing. Uses the same ID as the host's allowed origins.
     static let storeListingURL = URL(
-        string: "https://chromewebstore.google.com/detail/lightspeed-helper/\(NativeHostInstaller.storeExtensionID)")!
+        string: "https://chromewebstore.google.com/detail/primitive-helper/\(NativeHostInstaller.storeExtensionID)")!
 
     /// Opens the store listing in Chrome (the default browser if Chrome isn't installed).
     static func openStoreListing() {
@@ -75,7 +79,7 @@ enum ChromeIntegration {
     /// The unpacked extension folder in the source tree, written into Info.plist by build.sh
     /// for developer builds only. Release builds leave it out and use the store listing.
     static var extensionFolder: URL? {
-        (Bundle.main.object(forInfoDictionaryKey: "LightspeedChromeExtensionPath") as? String).map {
+        (Bundle.main.object(forInfoDictionaryKey: "PrimitiveChromeExtensionPath") as? String).map {
             URL(fileURLWithPath: $0, isDirectory: true)
         }
     }
@@ -90,8 +94,8 @@ enum ChromeIntegration {
 
     // MARK: URL routing
 
-    /// Where an http(s) URL from the panel goes: Chrome, a Lightspeed page, or the system
-    /// (see BrowserRouting.route for the rules; `browser.engine` picks Chrome or Lightspeed).
+    /// Where an http(s) URL from the panel goes: Chrome, a Primitive page, or the system
+    /// (see BrowserRouting.route for the rules; `browser.engine` picks Chrome or Primitive).
     static func route(_ url: URL, verb: Verb, key: ActKey, mode: SummonMode, origin: PageOrigin) -> URLRoute {
         BrowserRouting.route(
             url, verb: verb, key: key, mode: mode, engine: Browser.engine, origin: origin,
@@ -104,16 +108,16 @@ enum ChromeIntegration {
     }
 
     /// Opens `url` for a row: in the current tab or page (⌘L mode, Go/Reload), in a new Chrome
-    /// tab or Lightspeed page, or with NSWorkspace. Chrome failures fall back to NSWorkspace.
+    /// tab or Primitive page, or with NSWorkspace. Chrome failures fall back to NSWorkspace.
     static func open(_ url: URL, verb: Verb, key: ActKey, mode: SummonMode, origin: PageOrigin = .elsewhere) {
         let route = route(url, verb: verb, key: key, mode: mode, origin: origin)
         switch route {
         case .system:
             NSWorkspace.shared.open(url)
-        case .lightspeedNewPage:
+        case .primitiveNewPage:
             Browser.shared.open(url)
             Log.notice("browser: routed to a new page (\(verb))")
-        case .lightspeedNavigate(let pageID):
+        case .primitiveNavigate(let pageID):
             if Browser.shared.navigate(pageID: pageID, to: url) {
                 Log.notice("browser: navigated the current page (\(verb))")
             } else {
@@ -157,7 +161,7 @@ final class FaviconLoader: @unchecked Sendable {
     var resolvedCount: Int { lock.withLock { resolved.count } }
     private let directory: URL = {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("dev.lightspeed.app/favicons", isDirectory: true)
+        return base.appendingPathComponent("com.useprimitive.app/favicons", isDirectory: true)
     }()
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -226,7 +230,7 @@ final class ChromeHelperWindowController {
             let w = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 520, height: 300), styleMask: [.titled, .closable],
                 backing: .buffered, defer: false)
-            w.title = "Lightspeed Helper for Chrome"
+            w.title = "Primitive Helper for Chrome"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: ChromeHelperView())
             w.center()
@@ -245,7 +249,7 @@ private struct ChromeHelperView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add the helper to Chrome")
                 .font(.title2.weight(.semibold))
-            Text("With the helper, Lightspeed shows your Chrome tabs, history and bookmarks, and switches tabs instantly. Add it once in each Chrome profile you use.")
+            Text("With the helper, Primitive shows your Chrome tabs, history and bookmarks, and switches tabs instantly. Add it once in each Chrome profile you use.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 8) {

@@ -1,7 +1,7 @@
 import Foundation
 import LightspeedCore
 
-/// Turns Chrome state into Lightspeed items.
+/// Turns Chrome state into Primitive items.
 ///
 /// Item keys:
 /// - open tab (extension):   "<profileInstanceId>:<tabId>"

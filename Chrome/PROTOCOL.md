@@ -1,7 +1,7 @@
 # Chrome bridge: protocol and setup details
 
 ```
-Chrome profile ──(native messaging, stdio)──> lightspeed-chrome-host ──(Unix socket)──> Lightspeed app
+Chrome profile ──(native messaging, stdio)──> primitive-chrome-host ──(Unix socket)──> Primitive app
   extension    <──────────────────────────── one host per profile  <────────────────── ChromeSource
 ```
 
@@ -23,7 +23,7 @@ needed: unpacked loading only uses the public key, and the extension is never pu
 
 ## Host manifest
 
-The app writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/dev.lightspeed.chrome.json`
+The app writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.useprimitive.chrome.json`
 with `NativeHostInstaller.install(hostPath:)`:
 
 ```json
@@ -31,15 +31,15 @@ with `NativeHostInstaller.install(hostPath:)`:
   "allowed_origins" : [
     "chrome-extension://oacjclaoelpmehgfcnoiagjalkjkciib/"
   ],
-  "description" : "Lightspeed launcher bridge",
-  "name" : "dev.lightspeed.chrome",
-  "path" : "/Applications/Lightspeed.app/Contents/MacOS/lightspeed-chrome-host",
+  "description" : "Primitive launcher bridge",
+  "name" : "com.useprimitive.chrome",
+  "path" : "/Applications/Primitive.app/Contents/MacOS/primitive-chrome-host",
   "type" : "stdio"
 }
 ```
 
 `path` is wherever the app bundle is (`NativeHostInstaller.hostPath(inAppBundle:)`); it must be
-absolute. The app build has to copy the `lightspeed-chrome-host` product into
+absolute. The app build has to copy the `primitive-chrome-host` product into
 `Contents/MacOS`. Chrome Beta, Canary and Chromium read from their own folders
 (`Google/Chrome Beta`, `Google/Chrome Canary`, `Chromium`).
 
@@ -50,9 +50,9 @@ JSON. Limits: 64 MiB for any message toward the app (a larger header closes the 
 without reading the body), 1 MB for any message toward Chrome (Chrome's own limit; the host drops
 larger ones).
 
-The socket is `~/Library/Application Support/Lightspeed/chrome.sock`, mode 0600, in a 0700
+The socket is `~/Library/Application Support/Primitive/chrome.sock`, mode 0600, in a 0700
 folder. The app refuses to start listening if another process already answers on it and removes
-a stale file otherwise. `LIGHTSPEED_CHROME_SOCKET` overrides the path for the host.
+a stale file otherwise. `PRIMITIVE_CHROME_SOCKET` overrides the path for the host.
 
 ## Messages from the extension
 
@@ -100,21 +100,21 @@ reply `notFound`. Helpers older than 0.2.0 answer the new commands with `unknown
 
 ## Debug CLI
 
-`Lightspeed.app/Contents/MacOS/lightspeed-ctl` talks to the running app over
-`~/Library/Application Support/Lightspeed/control.sock` (mode 0600, same user only; not opened
+`Primitive.app/Contents/MacOS/primitive-ctl` talks to the running app over
+`~/Library/Application Support/Primitive/control.sock` (mode 0600, same user only; not opened
 by `--self-test` or `--show-once` runs). One JSON array of arguments per connection, plain text
 back. It prints ids, counts and status, never titles or URLs.
 
-    lightspeed-ctl chrome versions
-    lightspeed-ctl chrome where <tabId>                 # which profile has it, and its groupId
-    lightspeed-ctl chrome open https://example.com      # background tab: prints tab id, profile, window
-    lightspeed-ctl chrome open https://example.com --with <anchorTabId>   # in the anchor's profile
-    lightspeed-ctl chrome group <tabId> <anchorTabId>
-    lightspeed-ctl chrome ungroup <tabId>
-    lightspeed-ctl chrome close <tabId>
-    lightspeed-ctl chrome reload-helpers
-    lightspeed-ctl dispatch status                       # pending tab-adoption watchers, last 5 outcomes
-    lightspeed-ctl dispatch test-tab <tabId> "<instruction>"   # a real dispatch, as ↵ does, for a tab `chrome open` opened
+    primitive-ctl chrome versions
+    primitive-ctl chrome where <tabId>                 # which profile has it, and its groupId
+    primitive-ctl chrome open https://example.com      # background tab: prints tab id, profile, window
+    primitive-ctl chrome open https://example.com --with <anchorTabId>   # in the anchor's profile
+    primitive-ctl chrome group <tabId> <anchorTabId>
+    primitive-ctl chrome ungroup <tabId>
+    primitive-ctl chrome close <tabId>
+    primitive-ctl chrome reload-helpers
+    primitive-ctl dispatch status                       # pending tab-adoption watchers, last 5 outcomes
+    primitive-ctl dispatch test-tab <tabId> "<instruction>"   # a real dispatch, as ↵ does, for a tab `chrome open` opened
 
 Profiles are numbered 1..N by profile id (stable across focus changes), with the label in
 parentheses, since labels often repeat. `open` without `--with` uses the most recently focused
@@ -129,18 +129,18 @@ is taken to be the one Claude in Chrome made for the session (`tabs_context_mcp`
 The watch also ends if the tab closes or the profile disconnects. A newer dispatch for the same
 tab replaces the older watch. With two watches waiting in one profile, the oldest gets the first
 new group: a guess, since Chrome doesn't say which session made a group. This path may group the
-dispatch's own target tab; the `lightspeed-ctl` restriction below still applies to the CLI.
+dispatch's own target tab; the `primitive-ctl` restriction below still applies to the CLI.
 
 `group`, `ungroup` and `close` only accept tabs that `chrome open` opened during the current
 run of the app, so they can't move or close one of the user's own tabs.
 
 ## The host
 
-`lightspeed-chrome-host` is started by Chrome, one per profile, and exits when Chrome closes
+`primitive-chrome-host` is started by Chrome, one per profile, and exits when Chrome closes
 its stdin. It keeps trying the socket every second. It remembers the latest `hello`, `tabs`,
 `bookmarks` and `history` and replays them each time it connects, so an app that starts after
 Chrome still gets everything at once; replies are dropped while the app is away. It logs event
-names and byte counts (never titles or URLs) to `~/Library/Logs/Lightspeed/chrome-host.log`,
+names and byte counts (never titles or URLs) to `~/Library/Logs/Primitive/chrome-host.log`,
 starting the file afresh past 1 MB.
 
 ## Keeping the service worker alive

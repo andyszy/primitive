@@ -33,7 +33,7 @@ enum Composition {
             AppsSource(),
             windows,
             chrome,  // tabs, history, bookmarks (extension), AppleScript tabs as a fallback
-            Browser.shared.source,  // Lightspeed's own pages, in both engine modes
+            Browser.shared.source,  // Primitive's own pages, in both engine modes
         ]
     }
 }
@@ -140,7 +140,7 @@ final class SourceRegistry {
             })
             Task.detached { await source.start() }
         }
-        // App switches made outside Lightspeed still count as "recently used".
+        // App switches made outside Primitive still count as "recently used".
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -212,11 +212,11 @@ final class SourceRegistry {
     }
 
     /// The item the user is on now: the frontmost app's focused window if we have it,
-    /// else that app's item. Nil when Lightspeed itself is frontmost or nothing matches.
+    /// else that app's item. Nil when Primitive itself is frontmost or nothing matches.
     func currentItemID() -> ItemID? {
         guard let front = NSWorkspace.shared.frontmostApplication else { return nil }
         if front.bundleIdentifier == Bundle.main.bundleIdentifier {
-            // One of Lightspeed's own pages, when it is the key window.
+            // One of Primitive's own pages, when it is the key window.
             return Browser.shared.keyPage?.itemID
         }
         let prefix = "\(front.processIdentifier):"
@@ -251,7 +251,7 @@ final class SourceRegistry {
     }
 
     /// Called as the user acts from the panel: the place they are leaving is the last place
-    /// they used, even if focus never changed while Lightspeed was watching (e.g. the window
+    /// they used, even if focus never changed while Primitive was watching (e.g. the window
     /// that was already focused at launch). Without this it may not be in the MRU at all.
     func noteLeavingCurrent() {
         guard let cur = currentItemID(), mru.first != cur else { return }

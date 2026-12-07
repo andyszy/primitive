@@ -1,6 +1,6 @@
 import Foundation
 
-/// Chrome's native messaging framing, used unchanged on the Lightspeed socket too:
+/// Chrome's native messaging framing, used unchanged on the Primitive socket too:
 /// a 4-byte length in little-endian (Chrome says "native byte order"; every Mac is
 /// little-endian), then that many bytes of UTF-8 JSON.
 public enum Frame {

@@ -3,7 +3,7 @@ import LightspeedAppLogic
 import LightspeedCore
 import WebKit
 
-// MARK: - Lightspeed's built-in browser
+// MARK: - Primitive's built-in browser
 //
 // Each page is its own bare window: a WKWebView under a compact title bar (the page title and
 // the traffic lights), with no tab strip and no toolbar. The panel is the address bar: ⌘L and
@@ -28,7 +28,7 @@ final class Browser {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: BrowserEngine.defaultsKey) }
     }
 
-    static let bundleID = "dev.lightspeed.app"
+    static let bundleID = "com.useprimitive.app"
     static let sessionKey = "browser.session"
     static let frameKey = "browser.lastFrame"
     static let defaultSize = NSSize(width: 1180, height: 820)
@@ -210,11 +210,11 @@ final class Browser {
 
 // MARK: - Source
 
-/// Lightspeed's open pages as `.tab` items (SourceID "browser"). Registered in both engine
+/// Primitive's open pages as `.tab` items (SourceID "browser"). Registered in both engine
 /// modes, so pages left open still show after switching back to Chrome.
 final class BrowserSource: Source, @unchecked Sendable {
     let id: SourceID = .browser
-    let displayName = "Lightspeed"
+    let displayName = "Primitive"
     let snapshots: AsyncStream<[Item]>
     private let continuation: AsyncStream<[Item]>.Continuation
 
@@ -351,7 +351,7 @@ final class PageWindowController: NSObject, NSWindowDelegate, WKNavigationDelega
         let url = currentURL
         return Item(
             id: itemID, kind: .tab, title: pageTitle, subtitle: url?.host() ?? url?.scheme,
-            detail: url?.absoluteString, keywords: ["lightspeed", "page"], badge: "Lightspeed", url: url,
+            detail: url?.absoluteString, keywords: ["primitive", "page"], badge: "Primitive", url: url,
             lastUsed: lastFocused, isOpen: true,
             icon: url.flatMap { ["http", "https"].contains($0.scheme ?? "") ? .favicon(pageURL: $0) : nil } ?? .bundleID(Browser.bundleID),
             bundleID: Browser.bundleID)

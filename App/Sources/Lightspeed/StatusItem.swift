@@ -5,7 +5,7 @@ import LightspeedAppLogic
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    /// Shown only while Accessibility, the one permission Lightspeed needs, is missing.
+    /// Shown only while Accessibility, the one permission Primitive needs, is missing.
     private let grantItem = NSMenuItem(title: "Grant Permissions…", action: #selector(grantPermissions), keyEquivalent: "")
     private let chromeItem = NSMenuItem(title: "Chrome", action: nil, keyEquivalent: "")
     private let onShow: () -> Void
@@ -23,15 +23,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if let button = item.button {
             // The aleph template image (falls back to a bolt in builds without it).
             let image = NSImage(named: "MenuBarIcon")
-                ?? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Lightspeed")
+                ?? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Primitive")
             image?.isTemplate = true
             image?.size = NSSize(width: 18, height: 18)
-            image?.accessibilityDescription = "Lightspeed"
+            image?.accessibilityDescription = "Primitive"
             button.image = image
         }
         let menu = NSMenu()
         menu.delegate = self
-        let show = NSMenuItem(title: "Show Lightspeed", action: #selector(showPanel), keyEquivalent: "")
+        let show = NSMenuItem(title: "Show Primitive", action: #selector(showPanel), keyEquivalent: "")
         show.target = self
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
@@ -40,7 +40,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let update = NSMenuItem(title: "Check for Updates…", action: #selector(Updater.checkForUpdates(_:)), keyEquivalent: "")
         update.target = Updater.shared
         update.isHidden = !Updater.shared.isEnabled
-        let quit = NSMenuItem(title: "Quit Lightspeed", action: #selector(quit), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit Primitive", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.items = [show, settings, grantItem, .separator(), chromeItem, .separator(), update, quit]
         item.menu = menu

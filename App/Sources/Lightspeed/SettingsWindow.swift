@@ -105,7 +105,7 @@ final class SettingsModel {
     }
 }
 
-/// One window, made on first use and kept. Brings itself to the front even though Lightspeed
+/// One window, made on first use and kept. Brings itself to the front even though Primitive
 /// is an agent app with no Dock icon.
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
@@ -123,7 +123,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             hosting.sizingOptions = []
             let w = SettingsWindow(contentViewController: hosting)
             w.styleMask = [.titled, .closable, .miniaturizable]
-            w.title = "Lightspeed Settings"
+            w.title = "Primitive Settings"
             w.setContentSize(NSSize(width: 520, height: BuildInfo.isDev ? 720 : 660))
             w.isReleasedWhenClosed = false
             w.tabbingMode = .disallowed
@@ -190,7 +190,7 @@ struct SettingsView: View {
                     Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                 } label: {
                     Text("Waiting for your OK")
-                    Text("Allow Lightspeed in System Settings › General › Login Items.")
+                    Text("Allow Primitive in System Settings › General › Login Items.")
                 }
             }
         }
@@ -201,7 +201,7 @@ struct SettingsView: View {
             LabeledContent {
                 Keycaps(["⌘", "Space"])
             } label: {
-                Text("Open Lightspeed")
+                Text("Open Primitive")
                 Text("Works in every app. While Spotlight has ⌘Space, use ⌥Space.")
             }
         }
@@ -209,15 +209,15 @@ struct SettingsView: View {
 
     private var takeover: some View {
         Section {
-            ShortcutRow(keys: ["⌘", "L"], title: "Opens Lightspeed",
-                        detail: "In Chrome, Lightspeed becomes the address bar for the current tab. Press ⌘L again for Chrome’s own.")
-            ShortcutRow(keys: ["⌘", "T"], title: "Opens Lightspeed",
+            ShortcutRow(keys: ["⌘", "L"], title: "Opens Primitive",
+                        detail: "In Chrome, Primitive becomes the address bar for the current tab. Press ⌘L again for Chrome’s own.")
+            ShortcutRow(keys: ["⌘", "T"], title: "Opens Primitive",
                         detail: "In Chrome, the page you pick opens in a new tab. In Claude, it starts a new Claude session.")
             ShortcutRow(keys: ["⇧", "⌘", "A"], title: "Shows the windows of the app you’re in",
                         detail: "In Chrome, it searches your open tabs. In Claude, it switches between your Claude sessions.")
             Toggle(isOn: Binding(get: { model.everywhere }, set: { model.setEverywhere($0) })) {
                 Text("Use in every app")
-                Text("When this is off, Lightspeed takes these shortcuts only in the apps turned on below.")
+                Text("When this is off, Primitive takes these shortcuts only in the apps turned on below.")
             }
             .disabled(!model.takeoverAvailable)
             ForEach(TakeoverApp.all, id: \.bundleID) { app in
@@ -244,7 +244,7 @@ struct SettingsView: View {
         Section {
             Toggle(isOn: Binding(get: { model.autoSend }, set: { model.setAutoSend($0) })) {
                 Text("Send instructions automatically")
-                Text("On: Lightspeed sends the instruction for you. Off: it waits in Claude until you press Return.")
+                Text("On: Primitive sends the instruction for you. Off: it waits in Claude until you press Return.")
             }
         } header: {
             Text("Claude")
@@ -278,7 +278,7 @@ struct SettingsView: View {
                     Button("Remove") { model.removeChromeRegistration() }
                 } label: {
                     Text("Chrome helper registration")
-                    Text("Deletes the one file Lightspeed adds to Chrome’s folder. Lightspeed adds it again the next time it starts.")
+                    Text("Deletes the one file Primitive adds to Chrome’s folder. Primitive adds it again the next time it starts.")
                 }
             }
         } header: {
@@ -290,7 +290,7 @@ struct SettingsView: View {
         Section {
             Picker(selection: Binding(get: { model.engine }, set: { model.setEngine($0) })) {
                 Text("Chrome").tag(BrowserEngine.chrome)
-                Text("Lightspeed’s built-in browser").tag(BrowserEngine.lightspeed)
+                Text("Primitive’s built-in browser").tag(BrowserEngine.primitive)
             } label: {
                 Text("Open web pages in")
                 Text("The built-in browser is unfinished. Expect rough edges.")

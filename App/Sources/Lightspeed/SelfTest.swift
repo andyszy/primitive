@@ -92,7 +92,7 @@ final class SelfTest {
         let counts = registry.itemCounts().map { "\($0.0.rawValue)=\($0.1 ?? -1)" }.joined(separator: " ")
         report("INFO sources: \(counts)")
 
-        // Start like a real summon: Lightspeed is NOT the active app.
+        // Start like a real summon: Primitive is NOT the active app.
         if NSApp.isActive {
             NSApp.deactivate()
             _ = await waitUntil(1) { !NSApp.isActive }
@@ -103,7 +103,7 @@ final class SelfTest {
         }
         let origPID = orig.processIdentifier
         let origFocused = focusedWindowID(pid: origPID)
-        report("INFO setup: lightspeed active=\(NSApp.isActive), original app isFinder=\(orig.bundleIdentifier == "com.apple.finder") has focused window=\(origFocused != nil)")
+        report("INFO setup: primitive active=\(NSApp.isActive), original app isFinder=\(orig.bundleIdentifier == "com.apple.finder") has focused window=\(origFocused != nil)")
 
         // 1. Show, keyed, field focused, sized before ordering front.
         var t = CACurrentMediaTime()
@@ -184,7 +184,7 @@ final class SelfTest {
             NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" && !self.panel.isVisible
         }
         check("↵ activates Finder", t, finderFront,
-              "frontmostIsFinder=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder") panelHidden=\(!panel.isVisible) lightspeedActive=\(NSApp.isActive)")
+              "frontmostIsFinder=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder") panelHidden=\(!panel.isVisible) primitiveActive=\(NSApp.isActive)")
 
         // 7. ⌘Space, ↵ flips back to the original app (and restores the user's state).
         try? await Task.sleep(for: .milliseconds(350))  // let WindowsSource stamp the focus change
@@ -349,7 +349,7 @@ final class SelfTest {
     }
 
     private func instructSteps() async {
-        let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("lightspeed-selftest-\(UUID().uuidString)")
+        let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("primitive-selftest-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: outbox) }
         // The real claude:// link is never opened here: the opener only records it.
         let opened = OpenedURLs()
@@ -627,7 +627,7 @@ final class SelfTest {
         check("restore previous Chrome tab and app", t, restoredTab && restoredApp, "tab=\(restoredTab) app=\(restoredApp)")
     }
 
-    // MARK: Lightspeed's built-in browser (a local file page and https://example.com; every page it opens is closed)
+    // MARK: Primitive's built-in browser (a local file page and https://example.com; every page it opens is closed)
 
     private func browserSteps() async {
         let browser = Browser.shared
@@ -638,12 +638,12 @@ final class SelfTest {
             if let savedEngine { UserDefaults.standard.set(savedEngine, forKey: BrowserEngine.defaultsKey) }
             else { UserDefaults.standard.removeObject(forKey: BrowserEngine.defaultsKey) }
         }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lightspeed-selftest-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("primitive-selftest-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appendingPathComponent("page.html")
         let html = """
-            <!doctype html><html><head><meta charset="utf-8"><title>Lightspeed self-test page</title></head>
-            <body style="font:16px -apple-system;padding:40px"><h1>Lightspeed self-test page</h1>
+            <!doctype html><html><head><meta charset="utf-8"><title>Primitive self-test page</title></head>
+            <body style="font:16px -apple-system;padding:40px"><h1>Primitive self-test page</h1>
             <p>A local page opened by the self-test.</p><input id="f" placeholder="type here" style="font-size:16px;padding:6px"></body></html>
             """
         try? html.write(to: file, atomically: true, encoding: .utf8)
@@ -652,15 +652,15 @@ final class SelfTest {
         // 1. Open a page: it is key, and it shows up as a row.
         var t = CACurrentMediaTime()
         let page = browser.open(file)
-        let loaded = await waitUntil(5) { page.webView.title == "Lightspeed self-test page" && !page.webView.isLoading }
+        let loaded = await waitUntil(5) { page.webView.title == "Primitive self-test page" && !page.webView.isLoading }
         let isKey = await waitUntil(2) { page.window.isKeyWindow && NSApp.isActive }
         check("browser: a page opens in its own window and is key", t, loaded && isKey,
               "loaded=\(loaded) key=\(page.window.isKeyWindow) appActive=\(NSApp.isActive) tabbing=\(page.window.tabbingMode == .disallowed) inspectable=\(page.webView.isInspectable)")
         t = CACurrentMediaTime()
-        let published = await waitUntil(2) { self.registry.items(of: .browser).contains { $0.id == page.itemID && $0.title == "Lightspeed self-test page" } }
+        let published = await waitUntil(2) { self.registry.items(of: .browser).contains { $0.id == page.itemID && $0.title == "Primitive self-test page" } }
         let row = registry.items(of: .browser).first { $0.id == page.itemID }
         check("browser: the page is a .tab item from source browser", t,
-              published && row?.kind == .tab && row?.isOpen == true && row?.badge == "Lightspeed" && row?.bundleID == "dev.lightspeed.app",
+              published && row?.kind == .tab && row?.isOpen == true && row?.badge == "Primitive" && row?.bundleID == "com.useprimitive.app",
               "items=\(registry.items(of: .browser).count)")
 
         // 2. Typing goes into the page's field (in-process key events, through the window).
@@ -682,7 +682,7 @@ final class SelfTest {
         t = CACurrentMediaTime()
         panel.show(mode: .global, start: t, takeKey: true)
         _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
-        type("Lightspeed self-test page")
+        type("Primitive self-test page")
         let found = model.rows.contains { $0.item.id == page.itemID }
         let tabsCount = model.counts[.tabs] ?? 0
         panel.hide()
@@ -695,7 +695,7 @@ final class SelfTest {
         pageKey(page, 37, "l")  // ⌘L
         let bar = await waitUntil(1.5) { self.panel.isVisible && self.panel.panel.isKeyWindow && self.model.mode.isAddressBar }
         check("browser: ⌘L in a page shows the panel with its URL", t,
-              bar && model.query == file.absoluteString && model.origin == .lightspeedPage(page.id) && model.rows.first?.verb == .reload,
+              bar && model.query == file.absoluteString && model.origin == .primitivePage(page.id) && model.rows.first?.verb == .reload,
               "visible=\(panel.isVisible) addressBar=\(model.mode.isAddressBar) prefillIsURL=\(model.query == file.absoluteString) fromPage=\(model.origin.pageID == page.id) firstIsReload=\(model.rows.first?.verb == .reload)")
         try? await Task.sleep(for: .milliseconds(400))  // let the panel's glass composite before capturing
         report("INFO cmdL panel: visible=\(panel.isVisible) onPageScreen=\(panel.panel.screen == page.window.screen) overlapsPage=\(panel.panel.frame.intersects(page.window.frame))")
@@ -705,7 +705,7 @@ final class SelfTest {
         t = CACurrentMediaTime()
         let reloadRow = model.rows.first
         let reloadRoute = reloadRow?.item.url.map { ChromeIntegration.route($0, verb: reloadRow!.verb, key: .primary, mode: model.mode, origin: model.origin) }
-        if reloadRoute == .lightspeedNavigate(pageID: page.id) {
+        if reloadRoute == .primitiveNavigate(pageID: page.id) {
             key(36, "\r")
             let stayed = await waitUntil(3) { !self.panel.isVisible && page.webView.url?.isFileURL == true && !page.webView.isLoading && page.window.isKeyWindow }
             check("browser: Reload this page reloads the page in place", t,
@@ -749,54 +749,54 @@ final class SelfTest {
         let reloaded = await waitUntil(8) { page.webView.isLoading == false && page.webView.url?.host() == "example.com" }
         check("browser: ⌘[ ⌘] ⌘R", t, wentBack && wentForward && reloaded, "back=\(wentBack) canForward=\(canForward) forward=\(wentForward) reload=\(reloaded) key=\(page.window.isKeyWindow)")
 
-        // 8. ⌘T in the page: new-page mode, routed to a new Lightspeed page.
+        // 8. ⌘T in the page: new-page mode, routed to a new Primitive page.
         t = CACurrentMediaTime()
         pageKey(page, 17, "t")
         _ = await waitUntil(1.5) { self.panel.isVisible && self.model.mode == .chromeNewTab }
-        type("example.com/?lightspeed-selftest=t")
+        type("example.com/?primitive-selftest=t")
         let newRow = model.selectedRow
         let newRoute = newRow?.item.url.map { ChromeIntegration.route($0, verb: newRow!.verb, key: .primary, mode: model.mode, origin: model.origin) }
-        check("browser: ⌘T in a page offers a new Lightspeed page", t,
-              model.origin == .lightspeedPage(page.id) && newRow?.item.subtitle == "new Lightspeed page" && newRoute == .lightspeedNewPage,
-              "fromPage=\(model.origin.pageID == page.id) label=\(newRow?.item.subtitle == "new Lightspeed page") route=\(String(describing: newRoute))")
+        check("browser: ⌘T in a page offers a new Primitive page", t,
+              model.origin == .primitivePage(page.id) && newRow?.item.subtitle == "new Primitive page" && newRoute == .primitiveNewPage,
+              "fromPage=\(model.origin.pageID == page.id) label=\(newRow?.item.subtitle == "new Primitive page") route=\(String(describing: newRoute))")
         for _ in 0..<3 where panel.isVisible { key(53, "\u{1B}") }
         _ = await waitUntil(1) { page.window.isKeyWindow }
 
         // 9. The engine switch routes "Open <url>" from ⌘Space.
         t = CACurrentMediaTime()
-        UserDefaults.standard.set("lightspeed", forKey: BrowserEngine.defaultsKey)
+        UserDefaults.standard.set("primitive", forKey: BrowserEngine.defaultsKey)
         panel.show(mode: .global, start: t, takeKey: true)
         _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
-        type("https://example.com/?lightspeed-selftest=1")
+        type("https://example.com/?primitive-selftest=1")
         let lsRow = model.selectedRow
         let lsLabel = lsRow?.item.subtitle
         let count0 = browser.pages.count
-        // Press ↵ only if it is certain to open a Lightspeed page (never another browser).
+        // Press ↵ only if it is certain to open a Primitive page (never another browser).
         let lsPlan = lsRow.map { BrowserRouting.adjust(ActionPlanner.plan(verb: $0.verb, item: $0.item, key: .primary, supported: registry.supportedActions(for: $0.item)), item: $0.item, engine: Browser.engine, origin: model.origin) }
         var lsRoute: URLRoute?
         if case .openURL(let u)? = lsPlan, let r = lsRow { lsRoute = ChromeIntegration.route(u, verb: r.verb, key: .primary, mode: model.mode, origin: model.origin) }
-        if lsRoute == .lightspeedNewPage { key(36, "\r") } else { panel.hide(); report("INFO engine switch: ↵ skipped, route=\(String(describing: lsRoute))") }
-        let opened = await waitUntil(8) { browser.pages.count == count0 + 1 && browser.pages.last?.webView.url?.query() == "lightspeed-selftest=1" }
+        if lsRoute == .primitiveNewPage { key(36, "\r") } else { panel.hide(); report("INFO engine switch: ↵ skipped, route=\(String(describing: lsRoute))") }
+        let opened = await waitUntil(8) { browser.pages.count == count0 + 1 && browser.pages.last?.webView.url?.query() == "primitive-selftest=1" }
         let second = browser.pages.last
         let secondKey = await waitUntil(2) { second?.window.isKeyWindow == true }
         UserDefaults.standard.set("chrome", forKey: BrowserEngine.defaultsKey)
         panel.show(mode: .global, start: CACurrentMediaTime(), takeKey: true)
         _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
-        type("https://example.com/?lightspeed-selftest=2")
+        type("https://example.com/?primitive-selftest=2")
         let chRow = model.selectedRow
         let chRoute = chRow?.item.url.map { ChromeIntegration.route($0, verb: chRow!.verb, key: .primary, mode: .global, origin: .elsewhere) }
         let chLabel = chRow?.item.subtitle
         panel.hide()  // never ↵ here: that would open a Chrome tab
         check("browser: engine switch routes Open <url>", t,
-              lsLabel == "in Lightspeed" && opened && secondKey && chLabel == "in Google Chrome" && chRoute != .lightspeedNewPage,
-              "lightspeed: label=\(lsLabel == "in Lightspeed") opened=\(opened) key=\(secondKey); chrome: label=\(chLabel == "in Google Chrome") route=\(String(describing: chRoute))")
+              lsLabel == "in Primitive" && opened && secondKey && chLabel == "in Google Chrome" && chRoute != .primitiveNewPage,
+              "primitive: label=\(lsLabel == "in Primitive") opened=\(opened) key=\(secondKey); chrome: label=\(chLabel == "in Google Chrome") route=\(String(describing: chRoute))")
         await captureWindow(second?.window ?? page.window, "page-window-example")
 
         // 10. A load failure shows the error page.
         t = CACurrentMediaTime()
-        let bad = browser.open(URL(string: "https://lightspeed-selftest.invalid/")!)
+        let bad = browser.open(URL(string: "https://primitive-selftest.invalid/")!)
         let errored = await waitUntil(10) { bad.failedURL != nil && bad.webView.title == "Can\u{2019}t open this page" }
-        let badItem = await waitUntil(2) { self.registry.items(of: .browser).first { $0.id == bad.itemID }?.url?.host() == "lightspeed-selftest.invalid" }
+        let badItem = await waitUntil(2) { self.registry.items(of: .browser).first { $0.id == bad.itemID }?.url?.host() == "primitive-selftest.invalid" }
         check("browser: a failed load shows the error page", t, errored && badItem, "errorPage=\(errored) itemKeepsURL=\(badItem)")
 
         // 11. ⌘W closes each page, and its row goes.

@@ -11,7 +11,7 @@ final class DirectoryWatcher: @unchecked Sendable {
     private let paths: [String]
     private let latency: TimeInterval
     private let handler: Handler
-    private let queue = DispatchQueue(label: "lightspeed.claude-source.fsevents")
+    private let queue = DispatchQueue(label: "primitive.claude-source.fsevents")
     // Touched only on `queue`.
     private var stream: FSEventStreamRef?
 

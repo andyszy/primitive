@@ -32,7 +32,7 @@ public final class AgentAppSessionSource: Source, @unchecked Sendable {
     public init(_ config: AgentAppConfig) {
         self.config = config
         (snapshots, continuation) = AsyncStream<[Item]>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        queue = DispatchQueue(label: "lightspeed.\(config.id.rawValue)", qos: .utility)
+        queue = DispatchQueue(label: "primitive.\(config.id.rawValue)", qos: .utility)
     }
 
     public func start() async {
@@ -73,7 +73,7 @@ public final class AgentAppSessionSource: Source, @unchecked Sendable {
         do {
             items = try config.load()
         } catch {
-            NSLog("Lightspeed %@: read failed: %@", config.id.rawValue, String(describing: error))
+            NSLog("Primitive %@: read failed: %@", config.id.rawValue, String(describing: error))
             if last == nil { last = []; continuation.yield([]) }
             return
         }

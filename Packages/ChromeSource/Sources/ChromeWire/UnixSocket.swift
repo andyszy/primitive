@@ -15,7 +15,7 @@ public struct SocketError: Error, CustomStringConvertible, Sendable, Equatable {
 public enum UnixSocket {
     /// The default socket the app listens on and every host connects to.
     public static func defaultPath(home: String = NSHomeDirectory()) -> String {
-        home + "/Library/Application Support/Lightspeed/chrome.sock"
+        home + "/Library/Application Support/Primitive/chrome.sock"
     }
 
     static func address(_ path: String) throws -> sockaddr_un {

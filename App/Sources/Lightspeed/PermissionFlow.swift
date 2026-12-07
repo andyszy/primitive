@@ -202,7 +202,7 @@ final class PermissionFlow {
     private var requested: Set<PermissionKind> = []
     private var skipped: Set<PermissionKind> = []
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private let queue = DispatchQueue(label: "dev.lightspeed.permissions")
+    @ObservationIgnored private let queue = DispatchQueue(label: "com.useprimitive.permissions")
     @ObservationIgnored private var polling = false
 
     var allSet: Bool { current == nil }
@@ -325,10 +325,10 @@ struct PermissionFlowView: View {
                     .font(.system(size: 26))
                     .foregroundStyle(flow.allSet ? Color.green : Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(flow.allSet ? "All set" : "Lightspeed permissions").font(.title2.weight(.semibold))
+                    Text(flow.allSet ? "All set" : "Primitive permissions").font(.title2.weight(.semibold))
                     Text(flow.allSet
                          ? "Everything is answered. You can close this window."
-                         : "Answer each macOS prompt as it appears. Lightspeed moves to the next one by itself.")
+                         : "Answer each macOS prompt as it appears. Primitive moves to the next one by itself.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -403,7 +403,7 @@ final class PermissionWindowController: NSObject, NSWindowDelegate {
         let w = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 480),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        w.title = "Lightspeed Permissions"
+        w.title = "Primitive Permissions"
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: PermissionFlowView(flow: flow, close: { [weak w] in w?.close() }))
         w.delegate = self

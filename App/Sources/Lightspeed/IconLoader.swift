@@ -66,7 +66,7 @@ struct IconView: View {
         }
     }
 
-    /// The app icon shown until (or instead of) the site's icon: Lightspeed for its own pages.
+    /// The app icon shown until (or instead of) the site's icon: Primitive for its own pages.
     static func fallbackBundleID(_ item: Item) -> String {
         item.id.source == .browser ? Browser.bundleID : ChromeIntegration.bundleID
     }

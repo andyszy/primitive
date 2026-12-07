@@ -27,7 +27,7 @@ public struct AppleScriptTab: Sendable, Equatable {
 /// activation by AppleScript. All scripts run on one serial queue, never the main thread.
 /// Nothing here launches Chrome: every call first checks that Chrome is running.
 public enum AppleScriptTabs {
-    private static let queue = DispatchQueue(label: "lightspeed.chrome.applescript")
+    private static let queue = DispatchQueue(label: "primitive.chrome.applescript")
 
     static let listScript = """
         tell application id "com.google.Chrome"

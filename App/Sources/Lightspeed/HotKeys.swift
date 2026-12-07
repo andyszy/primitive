@@ -188,7 +188,7 @@ final class AppTakeover {
         activeApp = nil
     }
 
-    /// ⌘L pressed while Lightspeed is already open from ⌘L in Chrome: let Chrome have it.
+    /// ⌘L pressed while Primitive is already open from ⌘L in Chrome: let Chrome have it.
     /// Releases our ⌘L, posts ONE synthetic ⌘L to Chrome's process (the only synthetic input in
     /// the app), then takes ⌘L back after ~150 ms. Never used for Claude.
     func passThroughCommandL() {

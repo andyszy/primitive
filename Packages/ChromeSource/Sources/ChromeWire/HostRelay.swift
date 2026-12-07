@@ -9,7 +9,7 @@ public final class HostLog: @unchecked Sendable {
     private let pid = getpid()
 
     public static func defaultPath(home: String = NSHomeDirectory()) -> String {
-        home + "/Library/Logs/Lightspeed/chrome-host.log"
+        home + "/Library/Logs/Primitive/chrome-host.log"
     }
 
     /// Opens the log for appending, starting it afresh once it passes 1 MB.
@@ -37,7 +37,7 @@ public final class HostLog: @unchecked Sendable {
 }
 
 /// The native messaging host's whole job: relay framed JSON between Chrome (stdin/stdout)
-/// and the Lightspeed app (Unix socket), both ways.
+/// and the Primitive app (Unix socket), both ways.
 ///
 /// - It connects to the socket and retries every `retryInterval` while the app isn't there.
 /// - It remembers the latest message of each state type (hello, tabs, bookmarks, history) and
@@ -86,7 +86,7 @@ public final class ChromeHostRelay: @unchecked Sendable {
             connectLoop()
             connectorDone.signal()
         }
-        connector.name = "lightspeed-chrome-host.socket"
+        connector.name = "primitive-chrome-host.socket"
         connector.start()
 
         var decoder = FrameDecoder()

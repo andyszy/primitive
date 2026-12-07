@@ -5,7 +5,7 @@
 //   chrome-source-dump --applescript   no socket: one AppleScript read of Chrome's tabs, counts only
 //   --socket <path>                    listen somewhere other than the app's socket
 //
-// The app and this tool can't listen on the same socket at once; quit Lightspeed first,
+// The app and this tool can't listen on the same socket at once; quit Primitive first,
 // or pass --socket.
 
 import ChromeSource

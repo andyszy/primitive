@@ -1,5 +1,5 @@
 name: Beta feedback
-description: Tell us how Lightspeed worked for you.
+description: Tell us how Primitive worked for you.
 labels: ["feedback"]
 body:
   - type: markdown
@@ -33,5 +33,5 @@ body:
   - type: input
     id: version
     attributes:
-      label: macOS and Lightspeed version
-      placeholder: "macOS 27.0, Lightspeed 0.1.0"
+      label: macOS and Primitive version
+      placeholder: "macOS 27.0, Primitive 0.1.0"

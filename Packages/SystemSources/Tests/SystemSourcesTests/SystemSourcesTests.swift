@@ -18,7 +18,7 @@ private func makeApp(
 
 private func tempDir() throws -> URL {
     let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("lightspeed-tests-\(UUID().uuidString)")
+        .appendingPathComponent("primitive-tests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }

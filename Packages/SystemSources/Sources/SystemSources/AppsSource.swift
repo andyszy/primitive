@@ -9,7 +9,7 @@ public final class AppsSource: Source, @unchecked Sendable {
     public let snapshots: AsyncStream<[Item]>
 
     private let continuation: AsyncStream<[Item]>.Continuation
-    private let queue = DispatchQueue(label: "lightspeed.apps", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "primitive.apps", qos: .userInitiated)
     private let roots: [URL]
     private let debounce: TimeInterval
 

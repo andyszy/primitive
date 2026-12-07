@@ -14,7 +14,7 @@ final class ChromeServer: @unchecked Sendable {
     let path: String
     let events: AsyncStream<Event>
     private let continuation: AsyncStream<Event>.Continuation
-    private let queue = DispatchQueue(label: "lightspeed.chrome.server")
+    private let queue = DispatchQueue(label: "primitive.chrome.server")
     private let lock = NSLock()
     private var listenSource: DispatchSourceRead?
     private var connections: [Int: Connection] = [:]

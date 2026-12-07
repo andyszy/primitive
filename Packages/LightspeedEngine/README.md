@@ -1,6 +1,6 @@
 # LightspeedEngine
 
-The ranking engine for Lightspeed. It has one entry point:
+The ranking engine for Primitive. It has one entry point:
 
 ```swift
 let results = search(Query(text: "light", scope: .all, mode: .global, now: .now), in: snapshot)

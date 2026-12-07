@@ -9,14 +9,14 @@ function render(status) {
     statusEl.textContent = 'Checking…';
   } else if (status.hostConnected && status.appConnected) {
     statusEl.className = 'ok';
-    statusEl.textContent = 'Connected to Lightspeed.';
+    statusEl.textContent = 'Connected to Primitive.';
   } else if (status.hostConnected) {
     statusEl.className = 'warn';
-    statusEl.textContent = 'Lightspeed is installed but not running. Open Lightspeed and this will connect by itself.';
+    statusEl.textContent = 'Primitive is installed but not running. Open Primitive and this will connect by itself.';
   } else {
     statusEl.className = 'bad';
     statusEl.textContent =
-      'Not connected to Lightspeed. Open Lightspeed and turn on Chrome in its settings.' +
+      'Not connected to Primitive. Open Primitive and turn on Chrome in its settings.' +
       (status.lastError ? ` (Chrome says: ${status.lastError})` : '');
   }
 }

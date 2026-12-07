@@ -108,7 +108,7 @@ final class AdoptionWatcher: AdoptionStarting {
         onOutcome?(line)
     }
 
-    /// For `lightspeed-ctl dispatch status`.
+    /// For `primitive-ctl dispatch status`.
     func statusText() -> String {
         let left = tracker.secondsLeft(now: Date())
         var lines = ["pending adoption watchers=\(left.count)"]

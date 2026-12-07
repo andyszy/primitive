@@ -2,22 +2,22 @@ import Foundation
 import LightspeedCore
 import LightspeedEngine
 
-/// Where web pages open: Google Chrome (the default) or Lightspeed's own built-in browser.
+/// Where web pages open: Google Chrome (the default) or Primitive's own built-in browser.
 public enum BrowserEngine: String, Sendable, CaseIterable {
     case chrome
-    case lightspeed
+    case primitive
 
     public static let defaultsKey = "browser.engine"
 
-    /// Anything other than "lightspeed" (including nothing) means Chrome. The built-in browser
+    /// Anything other than "primitive" (including nothing) means Chrome. The built-in browser
     /// is experimental and only on in developer builds: with `builtInAllowed` false it is
     /// always Chrome, whatever is stored.
     public init(defaultsValue: String?, builtInAllowed: Bool = true) {
-        self = builtInAllowed && defaultsValue == BrowserEngine.lightspeed.rawValue ? .lightspeed : .chrome
+        self = builtInAllowed && defaultsValue == BrowserEngine.primitive.rawValue ? .primitive : .chrome
     }
 }
 
-/// The source id of Lightspeed's own pages.
+/// The source id of Primitive's own pages.
 extension SourceID {
     public static let browser: SourceID = "browser"
 }
@@ -26,18 +26,18 @@ extension SourceID {
 public enum PageOrigin: Sendable, Equatable {
     /// ⌘Space, or ⌘L / ⌘T in Chrome.
     case elsewhere
-    /// ⌘L / ⌘T in one of Lightspeed's own page windows (its page id).
-    case lightspeedPage(String)
+    /// ⌘L / ⌘T in one of Primitive's own page windows (its page id).
+    case primitivePage(String)
 
-    public var pageID: String? { if case .lightspeedPage(let id) = self { id } else { nil } }
+    public var pageID: String? { if case .primitivePage(let id) = self { id } else { nil } }
 }
 
 /// Where an http(s) URL chosen in the panel goes.
 public enum URLRoute: Sendable, Equatable {
-    /// Load it in that Lightspeed page (⌘L from a page, ↵ on Go / Reload).
-    case lightspeedNavigate(pageID: String)
-    /// A new Lightspeed page window.
-    case lightspeedNewPage
+    /// Load it in that Primitive page (⌘L from a page, ↵ on Go / Reload).
+    case primitiveNavigate(pageID: String)
+    /// A new Primitive page window.
+    case primitiveNewPage
     /// Chrome's current tab (⌘L from Chrome).
     case chromeCurrentTab
     /// A new Chrome tab.
@@ -45,9 +45,9 @@ public enum URLRoute: Sendable, Equatable {
     /// NSWorkspace: the default handler (non-web URLs, or no Chrome).
     case system
 
-    public var opensInLightspeed: Bool {
+    public var opensInPrimitive: Bool {
         switch self {
-        case .lightspeedNavigate, .lightspeedNewPage: true
+        case .primitiveNavigate, .primitiveNewPage: true
         default: false
         }
     }
@@ -67,9 +67,9 @@ public enum BrowserRouting {
     /// The routing decision for a URL row.
     ///
     /// - Non-web URLs (claude://, mailto:, file:) always go to the system.
-    /// - From a Lightspeed page, ⌘L ↵ loads that page and anything else opens a new page,
+    /// - From a Primitive page, ⌘L ↵ loads that page and anything else opens a new page,
     ///   whatever the engine (it is our own window).
-    /// - Engine `lightspeed`: a new Lightspeed page, except ⌘L ↵ from Chrome, which still loads
+    /// - Engine `primitive`: a new Primitive page, except ⌘L ↵ from Chrome, which still loads
     ///   Chrome's current tab (the user asked for that tab).
     /// - Engine `chrome`: exactly as before (Chrome when it is there and either connected or
     ///   summoned from Chrome; otherwise the default browser).
@@ -78,15 +78,15 @@ public enum BrowserRouting {
         chromeAvailable: Bool, chromeConnected: Bool
     ) -> URLRoute {
         let current = inCurrent(verb: verb, key: key, mode: mode)
-        // Reload / Go on a local page shown in Lightspeed stays in that page.
-        if let page = origin.pageID, current, url.isFileURL { return .lightspeedNavigate(pageID: page) }
+        // Reload / Go on a local page shown in Primitive stays in that page.
+        if let page = origin.pageID, current, url.isFileURL { return .primitiveNavigate(pageID: page) }
         guard isWeb(url) else { return .system }
         if let page = origin.pageID {
-            return current ? .lightspeedNavigate(pageID: page) : .lightspeedNewPage
+            return current ? .primitiveNavigate(pageID: page) : .primitiveNewPage
         }
         switch engine {
-        case .lightspeed:
-            return current && chromeAvailable ? .chromeCurrentTab : .lightspeedNewPage
+        case .primitive:
+            return current && chromeAvailable ? .chromeCurrentTab : .primitiveNewPage
         case .chrome:
             guard chromeAvailable, mode != .global || chromeConnected else { return .system }
             return current ? .chromeCurrentTab : .chromeNewTab
@@ -94,10 +94,10 @@ public enum BrowserRouting {
     }
 
     /// History and bookmark rows normally ask Chrome to open them (`.activate`), and the "Open
-    /// <url>" row hands its URL to the system. When the URL is going to Lightspeed instead, open
-    /// the URL directly (ChromeIntegration.open then routes it to a Lightspeed page).
+    /// <url>" row hands its URL to the system. When the URL is going to Primitive instead, open
+    /// the URL directly (ChromeIntegration.open then routes it to a Primitive page).
     public static func adjust(_ plan: ActionPlan, item: Item, engine: BrowserEngine, origin: PageOrigin) -> ActionPlan {
-        guard engine == .lightspeed || origin.pageID != nil,
+        guard engine == .primitive || origin.pageID != nil,
             item.kind == .history || item.kind == .bookmark || item.kind == .web,
             plan == .perform(.activate) || plan == .perform(.openStandalone),
             let url = item.url, isWeb(url)
@@ -108,7 +108,7 @@ public enum BrowserRouting {
     /// Rewrites the synthetic "Open …" and "Search Google" rows so they name where they go.
     public static func relabel(_ rows: [ResultRow], mode: SummonMode, engine: BrowserEngine, origin: PageOrigin) -> [ResultRow] {
         let fromPage = origin.pageID != nil
-        guard fromPage || engine == .lightspeed else { return rows }
+        guard fromPage || engine == .primitive else { return rows }
         return rows.map { row in
             guard row.item.id.source == .web, ["open", "google", "reload"].contains(row.item.id.key) else { return row }
             var r = row
@@ -119,7 +119,7 @@ public enum BrowserRouting {
             let isOpen = row.item.id.key == "open"
             switch mode {
             case .global:
-                if isOpen { r.item.subtitle = "in Lightspeed" }
+                if isOpen { r.item.subtitle = "in Primitive" }
             case .chromeAddressBar:
                 // From Chrome the current tab is still Chrome's; from a page it is the page.
                 if fromPage { r.item.subtitle = "in this page" }
@@ -128,9 +128,9 @@ public enum BrowserRouting {
                     if r.item.title.hasSuffix(" in new tab") {
                         r.item.title = String(r.item.title.dropLast(" in new tab".count)) + " in a new page"
                     }
-                    r.item.subtitle = "new Lightspeed page"
+                    r.item.subtitle = "new Primitive page"
                 } else {
-                    r.item.subtitle = "in a new Lightspeed page"
+                    r.item.subtitle = "in a new Primitive page"
                 }
             }
             return r

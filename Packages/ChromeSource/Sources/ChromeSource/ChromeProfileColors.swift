@@ -8,7 +8,7 @@ final class ChromeProfileColors: @unchecked Sendable {
     private let url: URL
     private var mtime: Date?
     private var cached: [String: UInt32] = [:]
-    private let log = Logger(subsystem: "dev.lightspeed.app", category: "chrome")
+    private let log = Logger(subsystem: "com.useprimitive.app", category: "chrome")
 
     init(url: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/Google/Chrome/Local State"))

@@ -8,7 +8,7 @@ import LightspeedCore
 enum DispatchPaths {
     static var folder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lightspeed/dispatch-outbox", isDirectory: true)
+            .appendingPathComponent("Primitive/dispatch-outbox", isDirectory: true)
     }
 }
 
@@ -80,7 +80,7 @@ struct ClaudeAppDispatcher: ClaudeDispatcher {
         // Note the tab's profile's groups before Claude can make its own.
         let key = ChromeTabKey.parse(request.target.id.key)
         var watched: Int?
-        // Chrome tabs only: Lightspeed's own pages have no adoption watcher.
+        // Chrome tabs only: Primitive's own pages have no adoption watcher.
         if request.target.kind == .tab, request.target.id.source == .chrome, let adoption, let pid = key.profileID, let tab = key.tabID {
             await adoption.watch(profileID: pid, tabId: tab)
             watched = tab
@@ -116,7 +116,7 @@ enum Dispatchers {
         set { UserDefaults.standard.set(newValue, forKey: autoSendKey) }
     }
 
-    /// `defaults write dev.lightspeed.app dispatcher log` only writes the outbox file;
+    /// `defaults write com.useprimitive.app dispatcher log` only writes the outbox file;
     /// anything else (the default, `app`) opens a new session in the Claude app.
     static func current() -> any ClaudeDispatcher {
         switch UserDefaults.standard.string(forKey: defaultsKey) {
@@ -129,7 +129,7 @@ enum Dispatchers {
     @MainActor static func context(for item: Item) -> DispatchContext {
         var c = DispatchContext()
         if item.id.source == .browser {
-            // A Lightspeed page: the URL and title are all the prompt uses.
+            // A Primitive page: the URL and title are all the prompt uses.
             c.bundleID = item.bundleID
             return c
         }

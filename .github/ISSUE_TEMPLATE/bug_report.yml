@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Lightspeed didn't work the way it should.
+description: Something in Primitive didn't work the way it should.
 labels: ["bug"]
 body:
   - type: markdown
@@ -16,8 +16,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Lightspeed version
-      description: In Finder, right-click Lightspeed.app, choose Get Info, and read the Version line.
+      label: Primitive version
+      description: In Finder, right-click Primitive.app, choose Get Info, and read the Version line.
       placeholder: "0.1.0"
     validations:
       required: true

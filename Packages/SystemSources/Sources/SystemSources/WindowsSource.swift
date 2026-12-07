@@ -28,7 +28,7 @@ public final class WindowsSource: Source, @unchecked Sendable {
     }
 
     private let continuation: AsyncStream<[Item]>.Continuation
-    private let queue = DispatchQueue(label: "lightspeed.windows", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "primitive.windows", qos: .userInitiated)
     private let debounce: TimeInterval
     private let ownPID = ProcessInfo.processInfo.processIdentifier
     private let flags = NSLock()

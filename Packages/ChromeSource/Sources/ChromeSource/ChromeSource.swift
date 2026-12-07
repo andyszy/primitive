@@ -61,7 +61,7 @@ public struct ChromeSourceDiagnostics: Sendable, Equatable {
 
 /// Open Chrome tabs, history and bookmarks.
 ///
-/// The Lightspeed Helper extension pushes each profile's state through the native messaging
+/// The Primitive Helper extension pushes each profile's state through the native messaging
 /// host to a Unix socket this source listens on, so the tab list is in memory before the
 /// launcher opens. While no extension is connected, `refreshNow()` reads tabs with AppleScript.
 public final class ChromeSource: Source {
@@ -228,11 +228,11 @@ public final class ChromeSource: Source {
 
     static func describe(_ e: ChromeSourceError) -> String {
         switch e {
-        case .notConnected: "The Lightspeed Helper extension isn't connected."
+        case .notConnected: "The Primitive Helper extension isn't connected."
         case .chromeNotRunning: "Chrome isn't running."
         case .timedOut: "Chrome didn't answer in time."
         case .extensionError(let s): "Chrome said: \(s)"
-        case .appleScript(let n): "AppleScript error \(n). Check Lightspeed under Privacy & Security > Automation."
+        case .appleScript(let n): "AppleScript error \(n). Check Primitive under Privacy & Security > Automation."
         }
     }
 

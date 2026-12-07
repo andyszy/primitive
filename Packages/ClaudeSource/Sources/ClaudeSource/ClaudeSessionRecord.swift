@@ -8,7 +8,7 @@ public enum ClaudeSessionKind: String, Sendable, Codable {
     case cowork
 }
 
-/// The few fields Lightspeed needs from one session file. Never holds conversation content.
+/// The few fields Primitive needs from one session file. Never holds conversation content.
 public struct ClaudeSessionRecord: Sendable, Equatable {
     public var kind: ClaudeSessionKind
     /// `local_<uuid>`; also the file name without `.json`.

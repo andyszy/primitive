@@ -52,10 +52,10 @@ import Testing
 
     @Test func takeoverResolves() {
         let off: (TakeoverApp) -> Bool = { _ in false }
-        // Every app on: any app but Lightspeed, listed apps keep their own kind.
+        // Every app on: any app but Primitive, listed apps keep their own kind.
         #expect(TakeoverApp.resolve(bundleID: "com.apple.Preview", name: "Preview", everywhere: true, isEnabled: off)?.kind == .plain)
         #expect(TakeoverApp.resolve(bundleID: "com.google.Chrome", name: "Google Chrome", everywhere: true, isEnabled: off) == .chrome)
-        #expect(TakeoverApp.resolve(bundleID: "dev.lightspeed.app", name: "Lightspeed", everywhere: true, isEnabled: off) == nil)
+        #expect(TakeoverApp.resolve(bundleID: "com.useprimitive.app", name: "Primitive", everywhere: true, isEnabled: off) == nil)
         #expect(TakeoverApp.resolve(bundleID: nil, name: nil, everywhere: true, isEnabled: off) == nil)
         // Every app off: only listed apps whose own switch is on.
         #expect(TakeoverApp.resolve(bundleID: "com.apple.Preview", name: "Preview", everywhere: false, isEnabled: { _ in true }) == nil)

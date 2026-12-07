@@ -198,7 +198,7 @@ async function test(name, fn) {
 
   await test('connects to the host and sends the full state on connect', async () => {
     assert.equal(chrome._ports.length, 1);
-    assert.equal(port.name, 'dev.lightspeed.chrome');
+    assert.equal(port.name, 'com.useprimitive.chrome');
     assert.deepEqual(port.sent.map((m) => m.type), ['hello', 'tabs', 'bookmarks', 'history']);
     const pid = chrome._state.local.profileInstanceId;
     assert.ok(typeof pid === 'string' && pid.length > 8);
@@ -240,8 +240,8 @@ async function test(name, fn) {
   });
 
   await test('alarms: 30 s keepalive and 10 min history refresh', async () => {
-    assert.deepEqual(chrome.alarms.created['lightspeed-keepalive'], { periodInMinutes: 0.5 });
-    assert.deepEqual(chrome.alarms.created['lightspeed-history'], { periodInMinutes: 10 });
+    assert.deepEqual(chrome.alarms.created['primitive-keepalive'], { periodInMinutes: 0.5 });
+    assert.deepEqual(chrome.alarms.created['primitive-history'], { periodInMinutes: 10 });
   });
 
   await test('tab events are debounced into one snapshot', async () => {

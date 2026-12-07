@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Chrome Web Store zip: Chrome/store/dist/lightspeed-helper-<version>.zip
+# Builds the Chrome Web Store zip: Chrome/store/dist/primitive-helper-<version>.zip
 # The source manifest keeps "key" (it pins the unpacked extension ID); the zip must not have it.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -19,7 +19,7 @@ with open(p, "w") as f:
     f.write("\n")
 PY
 mkdir -p "$HERE/dist"
-OUT="$HERE/dist/lightspeed-helper-$VERSION.zip"
+OUT="$HERE/dist/primitive-helper-$VERSION.zip"
 rm -f "$OUT"
 (cd "$TMP/extension" && zip -qr -X "$OUT" .)
 echo "$OUT"

@@ -9,17 +9,17 @@ import Testing
           "allowed_origins" : [
             "chrome-extension://oacjclaoelpmehgfcnoiagjalkjkciib/"
           ],
-          "description" : "Lightspeed launcher bridge",
-          "name" : "dev.lightspeed.chrome",
-          "path" : "/Applications/Lightspeed.app/Contents/MacOS/lightspeed-chrome-host",
+          "description" : "Primitive launcher bridge",
+          "name" : "com.useprimitive.chrome",
+          "path" : "/Applications/Primitive.app/Contents/MacOS/primitive-chrome-host",
           "type" : "stdio"
         }
 
         """
 
     @Test func manifestContentIsExact() {
-        let host = NativeHostInstaller.hostPath(inAppBundle: URL(fileURLWithPath: "/Applications/Lightspeed.app"))
-        #expect(host == "/Applications/Lightspeed.app/Contents/MacOS/lightspeed-chrome-host")
+        let host = NativeHostInstaller.hostPath(inAppBundle: URL(fileURLWithPath: "/Applications/Primitive.app"))
+        #expect(host == "/Applications/Primitive.app/Contents/MacOS/primitive-chrome-host")
         let text = String(decoding: NativeHostInstaller.manifestData(hostPath: host), as: UTF8.self)
         #expect(text == Self.expected)
     }
@@ -48,15 +48,27 @@ import Testing
     @Test func installsIntoADirectoryAndDetectsIt() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nmh-\(UUID().uuidString)/NativeMessagingHosts")
         defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
-        let host = "/tmp/Lightspeed.app/Contents/MacOS/lightspeed-chrome-host"
+        let host = "/tmp/Primitive.app/Contents/MacOS/primitive-chrome-host"
         #expect(!NativeHostInstaller.isInstalled(hostPath: host, directory: dir))
         let url = try NativeHostInstaller.install(hostPath: host, directory: dir)
-        #expect(url.lastPathComponent == "dev.lightspeed.chrome.json")
+        #expect(url.lastPathComponent == "com.useprimitive.chrome.json")
         let decoded = try JSONDecoder().decode(NativeHostInstaller.Manifest.self, from: Data(contentsOf: url))
         #expect(decoded == NativeHostInstaller.manifest(hostPath: host))
         #expect(NativeHostInstaller.isInstalled(hostPath: host, directory: dir))
         #expect(!NativeHostInstaller.isInstalled(hostPath: "/elsewhere/host", directory: dir))
         try NativeHostInstaller.uninstall(directory: dir)
         #expect(!NativeHostInstaller.isInstalled(hostPath: host, directory: dir))
+    }
+
+    @Test func removesTheRegistrationFromBeforeTheRename() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nmh-\(UUID().uuidString)/NativeMessagingHosts")
+        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
+        #expect(NativeHostInstaller.removeLegacyRegistrations(directory: dir).isEmpty)
+        try NativeHostInstaller.install(hostPath: "/tmp/Primitive.app/Contents/MacOS/primitive-chrome-host", directory: dir)
+        let old = dir.appendingPathComponent("dev.lightspeed.chrome.json")
+        try Data("{}".utf8).write(to: old)
+        #expect(NativeHostInstaller.removeLegacyRegistrations(directory: dir) == [old])
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+        #expect(FileManager.default.fileExists(atPath: NativeHostInstaller.manifestURL(in: dir).path))
     }
 }

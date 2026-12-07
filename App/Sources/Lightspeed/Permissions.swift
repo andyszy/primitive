@@ -33,7 +33,7 @@ enum Permissions {
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
     private static let accessibilityPromptedKey = "permissions.accessibilityPrompted"
 
-    /// Call only from a user click. The first time, shows the system prompt (it adds Lightspeed
+    /// Call only from a user click. The first time, shows the system prompt (it adds Primitive
     /// to the Accessibility list and offers to open Settings). macOS shows that prompt only once,
     /// so later clicks open the Accessibility pane directly.
     static func requestAccessibility() {

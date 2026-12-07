@@ -5,13 +5,13 @@ import Foundation
 import LightspeedAppLogic
 import LightspeedCore
 
-/// A debug channel for `lightspeed-ctl`: a Unix socket in Application Support (mode 0600, in a
+/// A debug channel for `primitive-ctl`: a Unix socket in Application Support (mode 0600, in a
 /// 0700 folder) that accepts only connections from this user. Each connection sends one JSON
 /// array of arguments and a newline, and gets plain text back. Output is ids, counts and
 /// status only: never titles or URLs of the user's tabs.
 final class ControlServer: @unchecked Sendable {
     static var defaultPath: String {
-        NSHomeDirectory() + "/Library/Application Support/Lightspeed/control.sock"
+        NSHomeDirectory() + "/Library/Application Support/Primitive/control.sock"
     }
 
     let path: String
@@ -99,7 +99,7 @@ actor ControlCommands {
 
     /// `close-test chrome <tabId> | page | finder-window`: runs the ⌘⌫ close on a test item
     /// only: a tab `chrome open` opened, a page `browser open` opened, or a Finder window on a
-    /// folder named `lightspeed-close-test…`.
+    /// folder named `primitive-close-test…`.
     private func closeTest(_ rest: [String]) async -> String {
         var target: Item?
         switch (rest.first, rest.count) {
@@ -111,8 +111,8 @@ actor ControlCommands {
             guard let page = openedPages.popLast() else { return "error: no page opened with `browser open` in this run" }
             target = await itemsOf("browser").first { $0.id.key == page }
         case ("finder-window", 1):
-            // Only a Finder window on a folder named lightspeed-close-test*.
-            target = await itemsOf(.windows).first { $0.bundleID == "com.apple.finder" && $0.title.hasPrefix("lightspeed-close-test") }
+            // Only a Finder window on a folder named primitive-close-test*.
+            target = await itemsOf(.windows).first { $0.bundleID == "com.apple.finder" && $0.title.hasPrefix("primitive-close-test") }
         default:
             return "error: usage: close-test chrome <tabId> | page | finder-window"
         }
@@ -177,7 +177,7 @@ actor ControlCommands {
             let hit = windows.contains { $0.title == item.title || $0.title.contains(item.title) }
             return "windows=\(windows.count) shown=\(hit ? "yes" : "no")"
         }
-        // browser status | close-all: Lightspeed's own pages (counts only).
+        // browser status | close-all: Primitive's own pages (counts only).
         if args == ["browser", "status"] {
             return await MainActor.run {
                 let b = Browser.shared

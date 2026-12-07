@@ -6,7 +6,9 @@ import Foundation
 /// macOS privacy keeps most processes out of Chrome's folder, so the app calls `install` only
 /// after the user has granted access; everything else here is pure and testable.
 public enum NativeHostInstaller {
-    public static let hostName = "dev.lightspeed.chrome"
+    public static let hostName = "com.useprimitive.chrome"
+    /// The registration the app wrote before it was renamed from Lightspeed. Removed when found.
+    public static let legacyHostNames = ["dev.lightspeed.chrome"]
     /// The unpacked (developer) extension. Fixed by the `key` in Chrome/extension/manifest.json.
     public static let extensionID = "oacjclaoelpmehgfcnoiagjalkjkciib"
     /// The Chrome Web Store listing's ID. Replace the placeholder once the listing exists.
@@ -16,7 +18,7 @@ public enum NativeHostInstaller {
     public static var allowedExtensionIDs: [String] {
         [extensionID] + (storeExtensionID == storeIDPlaceholder ? [] : [storeExtensionID])
     }
-    public static let hostExecutableName = "lightspeed-chrome-host"
+    public static let hostExecutableName = "primitive-chrome-host"
 
     public struct Manifest: Codable, Equatable, Sendable {
         public var name: String
@@ -29,7 +31,7 @@ public enum NativeHostInstaller {
     public static func manifest(hostPath: String, extensionIDs: [String] = allowedExtensionIDs) -> Manifest {
         Manifest(
             name: hostName,
-            description: "Lightspeed launcher bridge",
+            description: "Primitive launcher bridge",
             path: hostPath,
             type: "stdio",
             allowed_origins: extensionIDs.map { "chrome-extension://\($0)/" }
@@ -45,7 +47,7 @@ public enum NativeHostInstaller {
         return data
     }
 
-    /// The host binary inside an app bundle: `<App>.app/Contents/MacOS/lightspeed-chrome-host`.
+    /// The host binary inside an app bundle: `<App>.app/Contents/MacOS/primitive-chrome-host`.
     public static func hostPath(inAppBundle bundle: URL = Bundle.main.bundleURL) -> String {
         bundle.appendingPathComponent("Contents/MacOS/\(hostExecutableName)").path
     }
@@ -79,6 +81,18 @@ public enum NativeHostInstaller {
     ) -> Bool {
         guard let data = try? Data(contentsOf: manifestURL(in: directory)) else { return false }
         return data == manifestData(hostPath: hostPath, extensionIDs: extensionIDs)
+    }
+
+    /// Deletes registrations left by older names of the app. Returns the files removed.
+    @discardableResult
+    public static func removeLegacyRegistrations(directory: URL = manifestDirectory()) -> [URL] {
+        legacyHostNames.compactMap { name in
+            let url = directory.appendingPathComponent("\(name).json")
+            guard FileManager.default.fileExists(atPath: url.path),
+                (try? FileManager.default.removeItem(at: url)) != nil
+            else { return nil }
+            return url
+        }
     }
 
     public static func uninstall(directory: URL = manifestDirectory()) throws {

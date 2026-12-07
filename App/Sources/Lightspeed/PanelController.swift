@@ -202,7 +202,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.orderOut(nil)
     }
 
-    /// Esc: hide, and when summoned from a Lightspeed page, make that page key again.
+    /// Esc: hide, and when summoned from a Primitive page, make that page key again.
     func dismiss() {
         let back = returnFocusTo
         hide()

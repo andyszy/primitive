@@ -6,10 +6,10 @@ import LightspeedEngine
 /// With no file (debug runs, the self-test) it only remembers in memory.
 @MainActor
 public final class PickStore {
-    /// ~/Library/Application Support/Lightspeed/picks.json
+    /// ~/Library/Application Support/Primitive/picks.json
     public static var defaultURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lightspeed/picks.json")
+            .appendingPathComponent("Primitive/picks.json")
     }
 
     public private(set) var memory: PickMemory

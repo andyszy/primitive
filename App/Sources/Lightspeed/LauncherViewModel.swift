@@ -12,9 +12,9 @@ final class LauncherViewModel {
     private(set) var mode: SummonMode = .global
     /// App-level preset on top of the engine (⌘L / ⌘T in Claude).
     private(set) var preset: PanelPreset = .none
-    /// Set when ⌘L / ⌘T came from one of Lightspeed's own page windows.
+    /// Set when ⌘L / ⌘T came from one of Primitive's own page windows.
     private(set) var origin: PageOrigin = .elsewhere
-    /// The app the panel was summoned over (not Chrome, which has Tabs, nor Lightspeed): drives
+    /// The app the panel was summoned over (not Chrome, which has Tabs, nor Primitive): drives
     /// the "this app" chip, titled with the app's name. In Claude, ChatGPT or Copilot it lists
     /// that app's sessions.
     private(set) var thisApp: (bundleID: String, name: String)?
@@ -27,10 +27,10 @@ final class LauncherViewModel {
     var maxPanelHeight: CGFloat = 600
     static let recentsLimit = 9
 
-    /// Set when ⌘Space could not be used and Lightspeed fell back to another combo.
+    /// Set when ⌘Space could not be used and Primitive fell back to another combo.
     var hotkeyFallback: KeyCombo? { didSet { layoutChanged() } }
-    /// Set by the app delegate: once Spotlight lets go of ⌘Space, make sure Lightspeed holds it.
-    /// Returns true when ⌘Space is Lightspeed's.
+    /// Set by the app delegate: once Spotlight lets go of ⌘Space, make sure Primitive holds it.
+    /// Returns true when ⌘Space is Primitive's.
     @ObservationIgnored var claimCommandSpace: () -> Bool = { false }
     var accessibilityNeeded = false { didSet { if oldValue != accessibilityNeeded { layoutChanged() } } }
     private(set) var waitingCount = 0
@@ -400,7 +400,7 @@ final class LauncherViewModel {
             switch plan {
             case .openURL(let url):
                 switch ChromeIntegration.route(url, verb: verb, key: key, mode: mode, origin: origin) {
-                case .lightspeedNewPage, .lightspeedNavigate: nil  // our own window
+                case .primitiveNewPage, .primitiveNavigate: nil  // our own window
                 case .chromeCurrentTab, .chromeNewTab: ChromeIntegration.bundleID
                 case .system: NSWorkspace.shared.urlForApplication(toOpen: url).flatMap { Bundle(url: $0)?.bundleIdentifier }
                 }
@@ -451,12 +451,12 @@ final class LauncherViewModel {
         if trusted, let windows = Composition.windowsSource, windows.needsAccessibility { windows.refreshSoon() }
         if hotkeyFallback != nil, !SpotlightShortcut.ownsCommandSpace(), claimCommandSpace() {
             hotkeyFallback = nil
-            Log.notice("hotkey: Spotlight let go of ⌘Space; Lightspeed has it now")
+            Log.notice("hotkey: Spotlight let go of ⌘Space; Primitive has it now")
         }
     }
 
     /// The notice's button. The first time, macOS shows its own Accessibility prompt (which also
-    /// adds Lightspeed to the list in Settings); after that it opens the Accessibility pane.
+    /// adds Primitive to the list in Settings); after that it opens the Accessibility pane.
     /// Watches for the grant for up to 10 minutes; each show checks again after that.
     func requestAccessibility() {
         requestHide()

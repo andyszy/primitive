@@ -72,27 +72,27 @@ final class DemoSource: Source, @unchecked Sendable {
         }
 
         return [
-            session("1", "Lightspeed launcher design", path: "~/code/lightspeed", .running, 2,
+            session("1", "Primitive launcher design", path: "~/code/primitive", .running, 2,
                     "Claude: Wiring the counts row to the tier ranker, then I’ll rerun the stability check."),
             session("2", "Fix flaky auth test", path: "~/code/api", .waiting, 12,
                     "Claude: Should I delete the retry wrapper, or keep it behind a flag for one release?"),
-            session("3", "Chrome tab enumeration via AppleScript", path: "~/code/lightspeed", .waiting, 40,
+            session("3", "Chrome tab enumeration via AppleScript", path: "~/code/primitive", .waiting, 40,
                     "Claude: AppleScript is slow with 200+ tabs. Want me to try the CDP route instead?"),
-            session("4", "Debug Chrome profile detection", path: "~/code/lightspeed", .idle, 150,
+            session("4", "Debug Chrome profile detection", path: "~/code/primitive", .idle, 150,
                     "You: Profile 2 shows up as “Default”, can you check Local State?"),
-            session("5", "Release notes for 0.4", path: "~/code/lightspeed", .idle, 8600,
+            session("5", "Release notes for 0.4", path: "~/code/primitive", .idle, 8600,
                     "You: Shorter, and lead with the Chrome profiles fix."),
 
-            tab("1", "Add omnibox scoping to launcher · Pull Request #412", "github.com/lightspeed-app/lightspeed/pull/412", profile: "Work", 1),
-            tab("2", "Q1 Planning — Lightspeed roadmap", "docs.google.com/document/d/1qP3/edit", profile: "Work", 22),
-            tab("3", "LS-142 Tab scoping chip in search field", "linear.app/lightspeed/issue/LS-142", profile: "Work", 9),
+            tab("1", "Add omnibox scoping to launcher · Pull Request #412", "github.com/primitive-app/primitive/pull/412", profile: "Work", 1),
+            tab("2", "Q1 Planning — Primitive roadmap", "docs.google.com/document/d/1qP3/edit", profile: "Work", 22),
+            tab("3", "LS-142 Tab scoping chip in search field", "linear.app/primitive/issue/LS-142", profile: "Work", 9),
             tab("4", "NSPanel | Apple Developer Documentation", "developer.apple.com/documentation/appkit/nspanel", profile: "Work", 180),
             tab("5", "Hacker News", "news.ycombinator.com", profile: "Personal", 38),
             tab("6", "Inbox (12) - Gmail", "mail.google.com/mail/u/1/#inbox", profile: "Personal", 210),
             tab("7", "Kalalau Trail, Kauai - AllTrails", "alltrails.com/trail/us/hawaii/kalalau-trail", profile: "Personal", 3300),
 
-            window("1", "Lightspeed — PanelController.swift", app: "Xcode", bundle: "com.apple.dt.Xcode", 0.5),
-            window("2", "lightspeed — zsh — 120×40", app: "Terminal", bundle: "com.apple.Terminal", 14),
+            window("1", "Primitive — PanelController.swift", app: "Xcode", bundle: "com.apple.dt.Xcode", 0.5),
+            window("2", "primitive — zsh — 120×40", app: "Terminal", bundle: "com.apple.Terminal", 14),
             window("3", "Launcher ideas", app: "Notes", bundle: "com.apple.Notes", 75),
             window("4", "Downloads", app: "Finder", bundle: "com.apple.finder", 600),
 
@@ -112,8 +112,8 @@ final class DemoSource: Source, @unchecked Sendable {
                 lastUsed: ago(300, now), icon: .favicon(pageURL: URL(string: "https://developer.apple.com")!)),
             Item(
                 id: ItemID(source: "demo", key: "bookmark-1"), kind: .bookmark,
-                title: "Lightspeed CI", subtitle: "github.com", badge: "Work",
-                url: URL(string: "https://github.com/lightspeed-app/lightspeed/actions"),
+                title: "Primitive CI", subtitle: "github.com", badge: "Work",
+                url: URL(string: "https://github.com/primitive-app/primitive/actions"),
                 icon: .favicon(pageURL: URL(string: "https://github.com")!)),
         ]
     }

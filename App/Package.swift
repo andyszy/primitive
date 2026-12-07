@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Lightspeed app shell: menu bar agent, global hotkeys, the launcher panel and its SwiftUI UI.
+// Primitive app shell: menu bar agent, global hotkeys, the launcher panel and its SwiftUI UI.
 // The engine and sources are wired in Sources/Lightspeed/Composition.swift.
 // LightspeedAppLogic holds the pure, unit-tested pieces (verb -> action, recents de-duplication).
 let package = Package(
@@ -26,6 +26,7 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .executableTarget(
+            // Target and module stay "Lightspeed"; build.sh installs its binary as Contents/MacOS/Primitive.
             name: "Lightspeed",
             dependencies: [
                 "LightspeedAppLogic",
@@ -43,7 +44,7 @@ let package = Package(
         ),
         // Debug CLI for the running app (see ControlServer.swift).
         .executableTarget(
-            name: "lightspeed-ctl",
+            name: "primitive-ctl",
             dependencies: [.product(name: "ChromeWire", package: "ChromeSource")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
