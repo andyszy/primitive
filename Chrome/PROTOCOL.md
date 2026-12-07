@@ -114,6 +114,7 @@ back. It prints ids, counts and status, never titles or URLs.
     lightspeed-ctl chrome close <tabId>
     lightspeed-ctl chrome reload-helpers
     lightspeed-ctl dispatch status                       # pending tab-adoption watchers, last 5 outcomes
+    lightspeed-ctl dispatch test-tab <tabId> "<instruction>"   # a real dispatch, as ↵ does, for a tab `chrome open` opened
 
 Profiles are numbered 1..N by profile id (stable across focus changes), with the label in
 parentheses, since labels often repeat. `open` without `--with` uses the most recently focused

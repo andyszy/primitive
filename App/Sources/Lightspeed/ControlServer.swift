@@ -2,6 +2,8 @@ import ChromeSource
 import ChromeWire
 import Darwin
 import Foundation
+import LightspeedAppLogic
+import LightspeedCore
 
 /// A debug channel for `lightspeed-ctl`: a Unix socket in Application Support (mode 0600, in a
 /// 0700 folder) that accepts only connections from this user. Each connection sends one JSON
@@ -77,10 +79,46 @@ final class ControlServer: @unchecked Sendable {
 /// user's own tabs.
 actor ControlCommands {
     private var opened: [Int: String] = [:]  // tab id -> profile id
+    /// Looks up an item in the live catalog (for `dispatch test-tab`).
+    private let findItem: @MainActor @Sendable (ItemID) -> Item?
+
+    init(findItem: @escaping @MainActor @Sendable (ItemID) -> Item?) { self.findItem = findItem }
+
+    /// `dispatch test-tab <tabId> <instruction>`: the same dispatch ↵ makes in instruct mode
+    /// (current dispatcher, auto-send and adoption included), for a tab `chrome open` opened.
+    private func testTab(_ rest: [String]) async -> String {
+        guard rest.count == 3, let tab = Int(rest[1]), !rest[2].trimmingCharacters(in: .whitespaces).isEmpty else {
+            return "error: usage: dispatch test-tab <tabId> <instruction>"
+        }
+        guard let pid = opened[tab] else { return "error: tab \(tab) wasn't opened with `chrome open` in this run" }
+        let id = ItemID(source: .chrome, key: "\(pid):\(tab)")
+        var item: Item?
+        for _ in 0..<30 {
+            item = await findItem(id)
+            if item != nil { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let item else { return "error: tab \(tab) isn't in the catalog yet" }
+        let instruction = rest[2]
+        return await MainActor.run {
+            let request = DispatchRequest(target: item, instruction: instruction, context: Dispatchers.context(for: item))
+            let dispatcher = Dispatchers.current()
+            Task { @MainActor in
+                do {
+                    _ = try await dispatcher.dispatch(request)
+                    try? Dispatchers.store.record(request)
+                } catch {
+                    Log.error("dispatch failed: \(error.localizedDescription)")
+                }
+            }
+            return "dispatching tab \(tab): prompt \(request.prompt.count) chars, autoSend=\(Dispatchers.autoSend)"
+        }
+    }
 
     func run(_ args: [String]) async -> String {
         // chrome versions | where <tabId> | open <url> [--with <anchorTabId>] | group | ungroup | close | reload-helpers
         if args == ["dispatch", "status"] { return await MainActor.run { AdoptionWatcher.shared.statusText() } }
+        if args.first == "dispatch", args.dropFirst().first == "test-tab" { return await testTab(Array(args.dropFirst())) }
         guard args.first == "chrome" else { return "error: unknown command (try: chrome versions, dispatch status)" }
         guard let chrome = Composition.chromeSource else { return "error: Chrome source not running" }
         let rest = Array(args.dropFirst())
