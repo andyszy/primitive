@@ -409,6 +409,14 @@ footer .sp{flex:1}
   .panel,.row,.cc,.fwin,.cap,.foot kbd{transition:none !important;animation:none !important}
   .st.running{animation:none}
 }
+
+/* hero title: letters arrive as their Phoenician ancestors, then settle into Latin */
+.ch{position:relative;display:inline-block}
+.ch .ph{position:absolute;left:50%;top:50%;transform:translate(-50%,-46%);font:400 .66em/1 var(--phoen);color:inherit;-webkit-text-stroke:.045em currentColor;opacity:0;pointer-events:none;unicode-bidi:isolate}
+h1.morph .ch .lat{opacity:0;filter:blur(3px)}
+h1.morph .ch .ph{opacity:.9}
+h1.morph.go .ch .lat{opacity:1;filter:none;transition:opacity .38s ease,filter .38s ease;transition-delay:var(--d)}
+h1.morph.go .ch .ph{opacity:0;transition:opacity .3s ease;transition-delay:var(--d)}
 </style>
 </head>
 <body>
@@ -612,5 +620,44 @@ $ <span class="d">▍</span></pre>
 </footer>
 
 {{SCRIPT}}
+<script>
+(() => {
+  // Each Latin letter descends from a Phoenician one: a ← aleph, b ← beth, and so on.
+  const h1 = document.querySelector('.hero h1');
+  if (!h1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const P = {a:'𐤀',b:'𐤁',c:'𐤂',g:'𐤂',d:'𐤃',e:'𐤄',f:'𐤅',u:'𐤅',v:'𐤅',w:'𐤅',y:'𐤅',z:'𐤆',h:'𐤇',i:'𐤉',j:'𐤉',k:'𐤊',l:'𐤋',m:'𐤌',n:'𐤍',s:'𐤎',x:'𐤎',o:'𐤏',p:'𐤐',q:'𐤒',r:'𐤓',t:'𐤕'};
+  let n = 0;
+  const walk = (node) => {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === 1) { walk(child); continue; }
+      if (child.nodeType !== 3) continue;
+      const frag = document.createDocumentFragment();
+      for (const word of child.textContent.split(/(\s+)/)) {
+        if (!word || /^\s+$/.test(word)) { frag.append(word); continue; }
+        const w = document.createElement('span');
+        w.style.whiteSpace = 'nowrap';
+        for (const c of word) {
+          const g = P[c.toLowerCase()];
+          if (!g) { w.append(c); continue; }
+          const ch = document.createElement('span');
+          ch.className = 'ch';
+          ch.style.setProperty('--d', (n++ * 28 + Math.random() * 90).toFixed(0) + 'ms');
+          ch.innerHTML = '<span class="lat"></span><span class="ph" aria-hidden="true"></span>';
+          ch.firstChild.textContent = c;
+          ch.lastChild.textContent = g;
+          w.append(ch);
+        }
+        frag.append(w);
+      }
+      child.replaceWith(frag);
+    }
+  };
+  h1.setAttribute('aria-label', h1.textContent);
+  walk(h1);
+  h1.classList.add('morph');
+  const start = () => requestAnimationFrame(() => setTimeout(() => h1.classList.add('go'), 350));
+  (document.fonts ? document.fonts.load('1em "Noto Sans Phoenician"', '𐤀').then(start, start) : start());
+})();
+</script>
 </body>
 </html>
