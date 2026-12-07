@@ -41,3 +41,11 @@ public protocol Source: Sendable {
 extension Source {
     public func supportedActions(for item: Item) -> [ActionKind] { [.activate] }
 }
+
+/// A source that can't be told when its app changes (AppleScript-only apps such as Safari or
+/// Terminal) and re-reads when the launcher is shown instead. The registry calls
+/// `refreshOnShow()` from a task it doesn't wait on, after the panel's first frame. Calls made
+/// while a read is running must return at once; a read must never launch the app.
+public protocol ShowRefreshable: Source {
+    func refreshOnShow() async
+}

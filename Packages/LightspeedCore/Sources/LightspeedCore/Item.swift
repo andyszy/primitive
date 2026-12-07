@@ -36,6 +36,9 @@ public enum ItemKind: String, Sendable, Codable, CaseIterable {
     case app
     case history
     case bookmark
+    /// Something an app can open again that isn't open now, or is part of an open window: a
+    /// recent folder in an editor, a note, a page. Opening it asks the owning app to show it.
+    case document
     /// Synthetic rows made by the engine: "Open <url>", "Ask Claude", "Search Google".
     case web
 }

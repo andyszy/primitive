@@ -51,6 +51,8 @@ private func recents(_ query: Query, _ index: SnapshotIndex) -> Results {
         guard eligible(item, in: scope, query: query, hasText: false) else { return false }
         if scope != .all { return true }
         if index.mruPosition[i] != nil || item.isOpen { return true }
+        // Recent folders, notes and pages are many: only ones you opened from here show untyped.
+        if item.kind == .document { return false }
         if let used = item.lastUsed { return query.now.timeIntervalSince(used) <= Query.recentWindow }
         return false
     }
@@ -175,6 +177,7 @@ private func verb(for item: Item, _ mode: SummonMode) -> Verb {
     case .tab, .window: .switchTo
     case .session: .resume
     case .app: item.isOpen ? .switchTo : .open
+    case .document: item.isOpen ? .switchTo : .open
     case .history, .bookmark, .web: pageVerb(mode)
     }
 }

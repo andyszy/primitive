@@ -370,3 +370,25 @@ import Testing
         #expect(run("", s, scope: .thisApp).itemRows.isEmpty)
     }
 }
+
+// MARK: - Documents (recent folders, notes, pages)
+
+@Suite("Documents") struct DocumentTests {
+    func doc(_ title: String, used: Date? = nil) -> Item {
+        var i = item(title, kind: .document, isOpen: false)
+        i.bundleID = "com.microsoft.VSCode"
+        i.lastUsed = used
+        return i
+    }
+
+    @Test func documentsNeedTypingOrTheMRUToShowInAll() {
+        let recent = doc("lightspeed", used: Date())
+        let opened = doc("rabbithole")
+        let s = Snapshot(items: [recent, opened, item("Finder", kind: .app, isOpen: false)], mru: [opened.id])
+        #expect(run("", s).itemTitles == ["rabbithole"])
+        #expect(run("light", s).itemTitles == ["lightspeed"])
+        let r = search(Query(text: "", scope: .thisApp, now: Date(), appBundleID: "com.microsoft.VSCode"), in: s)
+        #expect(Set(r.itemTitles) == ["lightspeed", "rabbithole"])
+        #expect(run("light", s).itemRows.first?.verb == .open)
+    }
+}
