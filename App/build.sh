@@ -60,7 +60,9 @@ if [[ $RELEASE -eq 1 ]]; then
   <key>SUEnableAutomaticChecks</key><true/>"
 else
   # Developer build: the helper window can point at the unpacked extension; no update checks.
-  EXTRA_PLIST="  <key>LightspeedChromeExtensionPath</key><string>${EXTENSION_DIR}</string>"
+  # LightspeedDevBuild turns on experimental settings (BuildInfo.isDev).
+  EXTRA_PLIST="  <key>LightspeedChromeExtensionPath</key><string>${EXTENSION_DIR}</string>
+  <key>LightspeedDevBuild</key><true/>"
 fi
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

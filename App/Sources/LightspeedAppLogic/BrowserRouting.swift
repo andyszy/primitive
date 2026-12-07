@@ -9,9 +9,11 @@ public enum BrowserEngine: String, Sendable, CaseIterable {
 
     public static let defaultsKey = "browser.engine"
 
-    /// Anything other than "lightspeed" (including nothing) means Chrome.
-    public init(defaultsValue: String?) {
-        self = defaultsValue == BrowserEngine.lightspeed.rawValue ? .lightspeed : .chrome
+    /// Anything other than "lightspeed" (including nothing) means Chrome. The built-in browser
+    /// is experimental and only on in developer builds: with `builtInAllowed` false it is
+    /// always Chrome, whatever is stored.
+    public init(defaultsValue: String?, builtInAllowed: Bool = true) {
+        self = builtInAllowed && defaultsValue == BrowserEngine.lightspeed.rawValue ? .lightspeed : .chrome
     }
 }
 

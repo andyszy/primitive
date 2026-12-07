@@ -10,6 +10,8 @@ import os
 /// the text field sees it, so the field only ever receives typing.
 final class LauncherPanel: NSPanel {
     var keyHandler: ((NSEvent) -> Bool)?
+    /// ⌘,: open Settings.
+    var onSettings: (() -> Void)?
 
     init() {
         super.init(
@@ -42,6 +44,13 @@ final class LauncherPanel: NSPanel {
     // keys for the omnibox (an agent app has no Edit menu to route them); then swallow the
     // system beep for any other unhandled ⌘-key.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, let onSettings,
+            event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+            event.charactersIgnoringModifiers == ","
+        {
+            DispatchQueue.main.async { onSettings() }
+            return true
+        }
         if event.type == .keyDown, let keyHandler, keyHandler(event) { return true }
         if event.type == .keyDown, let action = Self.editAction(for: event),
             NSApp.sendAction(action, to: nil, from: self)

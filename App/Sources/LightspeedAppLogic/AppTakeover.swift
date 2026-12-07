@@ -47,11 +47,9 @@ public struct TakeoverApp: Sendable, Equatable {
     public let kind: Kind
     public let defaultOn: Bool
     public var defaultsKey: String { "takeover.\(bundleID)" }
-    public var menuTitle: String { "Take over ⌘L / ⌘T / ⇧⌘A in \(name)" }
 
     /// `takeover.everywhere`: take the keys over in every app (on by default).
     public static let everywhereKey = "takeover.everywhere"
-    public static let everywhereTitle = "Take over ⌘L / ⌘T / ⇧⌘A in Every App"
     /// Never taken over: Lightspeed's own page windows handle ⌘L / ⌘T themselves.
     public static let ownBundleID = "dev.lightspeed.app"
 

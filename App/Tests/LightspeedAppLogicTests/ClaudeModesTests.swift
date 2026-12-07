@@ -48,7 +48,6 @@ import Testing
         #expect(TakeoverApp.app(for: "com.apple.finder")?.kind == .plain)
         #expect(TakeoverApp.app(for: "com.apple.Terminal")?.defaultOn == true)
         #expect(TakeoverApp.app(for: "com.apple.Safari") == nil)
-        #expect(TakeoverApp.finder.menuTitle == "Take over ⌘L / ⌘T / ⇧⌘A in Finder")
     }
 
     @Test func takeoverResolves() {
