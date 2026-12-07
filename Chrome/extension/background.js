@@ -158,6 +158,7 @@ async function sendHello() {
   const incognitoAllowed = await chrome.extension.isAllowedIncognitoAccess();
   post({
     ...base('hello'),
+    profileEmail: settings.profileEmail || undefined,
     extensionVersion: chrome.runtime.getManifest().version,
     incognitoAllowed,
   });

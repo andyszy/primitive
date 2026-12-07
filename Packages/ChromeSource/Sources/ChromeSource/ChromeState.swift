@@ -4,6 +4,8 @@ import Foundation
 public struct ChromeProfileState: Sendable, Equatable {
     public var id: String
     public var label: String
+    /// The profile's Google account, from the helper's hello (used to find its color).
+    public var email: String?
     /// The host connection this profile speaks through, nil once it has gone.
     public var connection: Int?
     public var extensionVersion: String?
@@ -47,6 +49,7 @@ public struct ChromeState: Sendable, Equatable {
         switch message {
         case .hello(let h):
             p.extensionVersion = h.extensionVersion
+            if let e = h.profileEmail?.trimmingCharacters(in: .whitespaces), !e.isEmpty { p.email = e }
         case .tabs(let t):
             p.tabs = t
             if let at = t.lastFocusedAt { p.lastFocusedAt = max(p.lastFocusedAt, at) }

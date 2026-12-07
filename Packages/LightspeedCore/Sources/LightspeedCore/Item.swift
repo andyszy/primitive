@@ -70,6 +70,8 @@ public struct Item: Identifiable, Hashable, Sendable, Codable {
     public var keywords: [String]
     /// Small label such as a Chrome profile name.
     public var badge: String?
+    /// The badge's color as 0xRRGGBB (a Chrome profile's color), when the source knows it.
+    public var badgeColor: UInt32?
     /// For tabs, history, bookmarks and web rows.
     public var url: URL?
     /// Last time the user used this item, if known. Drives recency ordering.
@@ -89,6 +91,7 @@ public struct Item: Identifiable, Hashable, Sendable, Codable {
         detail: String? = nil,
         keywords: [String] = [],
         badge: String? = nil,
+        badgeColor: UInt32? = nil,
         url: URL? = nil,
         lastUsed: Date? = nil,
         status: ItemStatus? = nil,
@@ -103,6 +106,7 @@ public struct Item: Identifiable, Hashable, Sendable, Codable {
         self.detail = detail
         self.keywords = keywords
         self.badge = badge
+        self.badgeColor = badgeColor
         self.url = url
         self.lastUsed = lastUsed
         self.status = status

@@ -12,7 +12,10 @@ public enum ChromeItemMapper {
     public static let bundleID = "com.google.Chrome"
     public static let historyCap = 3000
 
-    public static func items(from state: ChromeState, appleScriptTabs: [AppleScriptTab] = []) -> [Item] {
+    /// `profileColors`: 0xRRGGBB by Google account (lowercased), from Chrome's Local State.
+    public static func items(
+        from state: ChromeState, appleScriptTabs: [AppleScriptTab] = [], profileColors: [String: UInt32] = [:]
+    ) -> [Item] {
         let connected = state.connectedProfiles
         var items: [Item] = []
         var openURLs = Set<String>()
@@ -26,7 +29,9 @@ public enum ChromeItemMapper {
             for p in connected {
                 guard let snap = p.tabs else { continue }
                 for t in snap.tabs {
-                    items.append(item(for: t, profile: p, badge: showBadge ? p.label : nil))
+                    var it = item(for: t, profile: p, badge: showBadge ? p.label : nil)
+                    if showBadge, let e = p.email?.lowercased() { it.badgeColor = profileColors[e] }
+                    items.append(it)
                     openURLs.insert(t.url)
                 }
             }

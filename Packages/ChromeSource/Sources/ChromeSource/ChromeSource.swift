@@ -250,6 +250,7 @@ public final class ChromeSource: Source {
         private var server: ChromeServer?
         private var eventTask: Task<Void, Never>?
         private var state = ChromeState()
+        private let profileColors = ChromeProfileColors()
         private var appleScriptTabs: [AppleScriptTab] = []
         private var pending: [String: (connection: Int, continuation: CheckedContinuation<ChromeReply, Error>)] = [:]
         private var lastPublished: [Item]?
@@ -326,7 +327,8 @@ public final class ChromeSource: Source {
         }
 
         private func publish(force: Bool = false) {
-            let items = ChromeItemMapper.items(from: state, appleScriptTabs: appleScriptTabs)
+            let items = ChromeItemMapper.items(
+                from: state, appleScriptTabs: appleScriptTabs, profileColors: profileColors.current())
             let connected = state.connectedProfiles
             diagnostics.connectedProfiles = connected.count
             diagnostics.tabs = items.count { $0.kind == .tab }

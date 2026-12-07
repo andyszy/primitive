@@ -110,6 +110,8 @@ public struct ChromeBookmark: Codable, Sendable, Equatable {
 public struct ChromeHello: Codable, Sendable, Equatable {
     public var profileInstanceId: String
     public var profileLabel: String?
+    /// The Google account the profile is signed in to (helper 0.3.0+).
+    public var profileEmail: String?
     public var extensionVersion: String?
     public var incognitoAllowed: Bool?
 }

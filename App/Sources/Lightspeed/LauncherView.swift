@@ -201,6 +201,37 @@ struct LauncherView: View {
 
 // MARK: - Pieces
 
+/// A small rounded label in the badge's own color (a Chrome profile's color), or a quiet
+/// gray one when there is no color.
+private struct BadgePill: View {
+    let text: String
+    let rgb: UInt32?
+    let selected: Bool
+
+    var body: some View {
+        let fill: Color = rgb.map(Self.color) ?? (selected ? Color.white.opacity(0.2) : Color.primary.opacity(0.08))
+        let ink: Color = rgb.map { Self.isLight($0) ? Color.black.opacity(0.8) : .white }
+            ?? (selected ? .white : .secondary)
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(ink)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(selected && rgb != nil ? 0.5 : 0), lineWidth: 1))
+    }
+
+    static func color(_ rgb: UInt32) -> Color {
+        Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    }
+
+    static func isLight(_ rgb: UInt32) -> Bool {
+        let r = Double((rgb >> 16) & 0xFF), g = Double((rgb >> 8) & 0xFF), b = Double(rgb & 0xFF)
+        return 0.299 * r + 0.587 * g + 0.114 * b > 160
+    }
+}
+
 private struct Chip: View {
     let scope: Scope
     let title: String
@@ -273,6 +304,11 @@ private struct RowView: View {
                 }
             }
             Spacer(minLength: 8)
+            // The badge (a Chrome profile's account) sits apart from the title, so a long title
+            // or the selected row's URL line can't push it out of view.
+            if let badge = item.badge {
+                BadgePill(text: badge, rgb: item.badgeColor, selected: selected)
+            }
             if let when = RelativeTime.string(item.lastUsed, now: Date()), item.kind != .app, item.kind != .bookmark {
                 Text(when)
                     .font(.system(size: 12)).monospacedDigit()
@@ -309,10 +345,6 @@ private struct RowView: View {
 
     @ViewBuilder private var subtitle: some View {
         let base = Text(item.subtitle ?? "").foregroundStyle(secondary)
-        let badge: Text =
-            if let b = item.badge {
-                Text(" · \(Text(b.uppercased()).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(tertiary))")
-            } else { Text("") }
         let status: Text =
             switch item.status {
             case .waiting:
@@ -320,7 +352,7 @@ private struct RowView: View {
             case .running: Text(" · running")
             default: Text("")
             }
-        Text("\(base)\(badge)\(status)").foregroundStyle(secondary)
+        Text("\(base)\(status)").foregroundStyle(secondary)
     }
 
     private var highlightedTitle: AttributedString {
