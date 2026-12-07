@@ -24,6 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let selfTest = CommandLine.arguments.contains("--self-test")
     /// `lightspeed-ctl`'s socket; not started on debug runs.
     private var control: ControlServer?
+    /// The ⌘Space registration, once one succeeds.
+    private var commandSpaceID: UInt32?
+    /// Set after the panel has been shown once on a first launch.
+    private static let introducedKey = "firstRun.panelShown"
     private var isDebugRun: Bool { showOnce || selfTest }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -42,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.notice("launch pid=\(ProcessInfo.processInfo.processIdentifier) bundle=\(Bundle.main.bundlePath)")
 
         Browser.shared.persistsSession = !isDebugRun
+        if !isDebugRun { Updater.shared.start() }
         registry = SourceRegistry(sources: Composition.makeSources(demo: CommandLine.arguments.contains("--demo")))
         model = LauncherViewModel(registry: registry)
         panel = PanelController(model: model)
@@ -65,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ChromeIntegration.installRegistrationIfNeeded()
         Permissions.logStatus()
         model.accessibilityNeeded = Permissions.accessibility != .granted
+        model.claimCommandSpace = { [weak self] in self?.claimCommandSpace() ?? false }
 
         // A --show-once run must not compete with a normal running copy for the hotkeys.
         if !isDebugRun {
@@ -101,6 +107,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SelfTest(registry: registry, model: model, panel: panel).runRealDispatch(instruction: CommandLine.arguments[i + 1])
         }
         if requestPermissions { permissionWindow.show() }
+        showPanelOnFirstLaunch()
+    }
+
+    /// The very first launch shows the panel once, so a new user sees that Lightspeed is
+    /// running and gets its notices (Accessibility, and ⌥Space while Spotlight has ⌘Space)
+    /// instead of only a bolt in the menu bar.
+    private func showPanelOnFirstLaunch() {
+        guard !isDebugRun, !requestPermissions, !UserDefaults.standard.bool(forKey: Self.introducedKey) else { return }
+        UserDefaults.standard.set(true, forKey: Self.introducedKey)
+        Log.notice("first launch: showing the panel once")
+        // Give the sources a moment to publish so the panel isn't empty.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            NSApp.activate()
+            self?.summon(.global, start: CACurrentMediaTime())
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -116,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let primary = HotKeyCenter.shared.register(.commandSpace) { [weak self] in
             self?.summon(.global, start: CACurrentMediaTime())
         }
+        commandSpaceID = try? primary.get()
         switch primary {
         case .success: Log.notice("hotkey: ⌘Space RegisterEventHotKey succeeded")
         case .failure(let e): Log.notice("hotkey: ⌘Space RegisterEventHotKey failed: \(e)")
@@ -134,6 +156,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .failure(let e):
             Log.error("hotkey: fallback ⌥Space failed too: \(e). Use the menu bar item.")
         }
+    }
+
+    /// Called on a show while the ⌥Space notice is up and Spotlight no longer has ⌘Space.
+    /// Registers ⌘Space if the launch-time attempt failed. ⌥Space stays registered too.
+    private func claimCommandSpace() -> Bool {
+        if commandSpaceID != nil { return true }
+        guard case .success(let id) = HotKeyCenter.shared.register(.commandSpace, action: { [weak self] in
+            self?.summon(.global, start: CACurrentMediaTime())
+        }) else { return false }
+        commandSpaceID = id
+        Log.notice("hotkey: ⌘Space registered after Spotlight let go of it")
+        return true
     }
 
     /// Hotkey entry point. `start` is taken at handler entry for the latency measurement.

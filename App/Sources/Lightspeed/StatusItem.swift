@@ -33,8 +33,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.onInstallChromeHelper = onInstallChromeHelper
         super.init()
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Lightspeed")
+            // The aleph template image (falls back to a bolt in builds without it).
+            let image = NSImage(named: "MenuBarIcon")
+                ?? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Lightspeed")
             image?.isTemplate = true
+            image?.size = NSSize(width: 18, height: 18)
+            image?.accessibilityDescription = "Lightspeed"
             button.image = image
         }
         let menu = NSMenu()
@@ -46,6 +50,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         grant.target = self
         let quit = NSMenuItem(title: "Quit Lightspeed", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
+        let update = NSMenuItem(title: "Check for Updates…", action: #selector(Updater.checkForUpdates(_:)), keyEquivalent: "")
+        update.target = Updater.shared
+        update.isHidden = !Updater.shared.isEnabled
         chromeItem.target = self
         removeChromeItem.target = self
         for (_, item) in takeoverItems { item.target = self; item.indentationLevel = 1 }
@@ -55,7 +62,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         engineMenu.items = engineChoices.map(\.1)
         engineItem.submenu = engineMenu
         menu.items = [show, grant, loginItem, .separator()] + [everywhereItem] + takeoverItems.map(\.1) + [autoSendItem, engineItem]
-            + [.separator(), chromeItem, removeChromeItem, .separator(), quit]
+            + [.separator(), chromeItem, removeChromeItem, .separator(), update, quit]
         item.menu = menu
     }
 
@@ -76,7 +83,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             chromeItem.title = "Chrome: connected (\(n) profile\(n == 1 ? "" : "s"))"
             chromeItem.action = nil
         } else {
-            chromeItem.title = "Chrome: not connected — Install Helper Extension…"
+            chromeItem.title = "Chrome: not connected — Add Helper…"
             chromeItem.action = #selector(installChromeHelper)
         }
         removeChromeItem.isHidden = !ChromeIntegration.registrationInstalled

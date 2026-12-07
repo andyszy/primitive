@@ -1,0 +1,37 @@
+name: Beta feedback
+description: Tell us how Lightspeed worked for you.
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying it. Please keep tab titles, URLs and session names out of this; a general description is plenty.
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try to find?
+    validations:
+      required: true
+  - type: dropdown
+    id: found
+    attributes:
+      label: Did it find it?
+      options:
+        - Yes, right away
+        - Yes, after some fiddling
+        - No
+    validations:
+      required: true
+  - type: textarea
+    id: surprising
+    attributes:
+      label: What felt slow or surprising?
+  - type: input
+    id: app
+    attributes:
+      label: What app do you wish it covered?
+  - type: input
+    id: version
+    attributes:
+      label: macOS and Lightspeed version
+      placeholder: "macOS 27.0, Lightspeed 0.1.0"

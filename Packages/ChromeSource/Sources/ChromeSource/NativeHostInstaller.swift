@@ -9,11 +9,15 @@ import Foundation
 /// testable.
 public enum NativeHostInstaller {
     public static let hostName = "dev.lightspeed.chrome"
-    /// Fixed by the `key` in Chrome/extension/manifest.json (the unpacked helper).
+    /// The unpacked (developer) extension. Fixed by the `key` in Chrome/extension/manifest.json.
     public static let extensionID = "oacjclaoelpmehgfcnoiagjalkjkciib"
-    /// Every extension allowed to talk to the host, in every browser. The ONE list: add the
-    /// Chrome Web Store build's id here and every manifest picks it up.
-    public static let allowedExtensionIDs = [extensionID]
+    /// The Chrome Web Store listing's ID. Replace the placeholder once the listing exists.
+    public static let storeExtensionID = "STORE_ID_TBD"
+    static let storeIDPlaceholder = "STORE_ID_TBD"
+    /// Every extension allowed to talk to the host: the place to add or remove an ID.
+    public static var allowedExtensionIDs: [String] {
+        [extensionID] + (storeExtensionID == storeIDPlaceholder ? [] : [storeExtensionID])
+    }
     public static let hostExecutableName = "lightspeed-chrome-host"
 
     public struct Manifest: Codable, Equatable, Sendable {

@@ -59,7 +59,28 @@ enum ChromeIntegration {
 
     static var registrationInstalled: Bool { FileManager.default.fileExists(atPath: manifestURL.path) }
 
-    /// The unpacked extension folder in the source tree (written into Info.plist by build.sh).
+    /// The helper's Chrome Web Store listing. Uses the same ID as the host's allowed origins.
+    static let storeListingURL = URL(
+        string: "https://chromewebstore.google.com/detail/lightspeed-helper/\(NativeHostInstaller.storeExtensionID)")!
+
+    /// Opens the store listing in Chrome (the default browser if Chrome isn't installed).
+    static func openStoreListing() {
+        let url = storeListingURL
+        guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error {
+                Log.error("chrome: opening the store listing failed (\(error.localizedDescription)); using the default browser")
+                DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+            }
+        }
+        Log.notice("chrome: opened the helper's store listing")
+    }
+
+    /// The unpacked extension folder in the source tree, written into Info.plist by build.sh
+    /// for developer builds only. Release builds leave it out and use the store listing.
     static var extensionFolder: URL? {
         (Bundle.main.object(forInfoDictionaryKey: "LightspeedChromeExtensionPath") as? String).map {
             URL(fileURLWithPath: $0, isDirectory: true)
@@ -201,7 +222,7 @@ final class FaviconLoader: @unchecked Sendable {
     }
 }
 
-// MARK: - "Install helper extension…" window
+// MARK: - "Add Chrome helper…" window
 
 @MainActor
 final class ChromeHelperWindowController {
@@ -210,7 +231,7 @@ final class ChromeHelperWindowController {
     func show() {
         if window == nil {
             let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 520, height: 420), styleMask: [.titled, .closable],
+                contentRect: NSRect(x: 0, y: 0, width: 520, height: 300), styleMask: [.titled, .closable],
                 backing: .buffered, defer: false)
             w.title = "Lightspeed Helper for Chrome"
             w.isReleasedWhenClosed = false
@@ -225,21 +246,51 @@ final class ChromeHelperWindowController {
 
 private struct ChromeHelperView: View {
     @State private var copied = false
+    @State private var connectedProfiles = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add the helper to Chrome")
                 .font(.title2.weight(.semibold))
-            Text("Do this once in each Chrome profile you use. Lightspeed then shows your tabs, history and bookmarks, and switches tabs instantly.")
+            Text("With the helper, Lightspeed shows your Chrome tabs, history and bookmarks, and switches tabs instantly. Add it once in each Chrome profile you use.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 8) {
-                step(1, "In Chrome, open a new tab, type chrome://extensions in the address bar and press Return.")
-                step(2, "Turn on Developer mode (the switch at the top right).")
-                step(3, "Click Load unpacked.")
-                step(4, "Choose the extension folder (Show Extension Folder below opens it in Finder) and click Select.")
-                step(5, "A card called Lightspeed Helper appears. Its ID should read oacjclaoelpmehgfcnoiagjalkjkciib.")
+                step(1, "Click Open in Chrome Web Store below.")
+                step(2, "Click Add to Chrome, then Add extension.")
+                step(3, "For another profile, switch to it in Chrome and do the same.")
             }
+            HStack(spacing: 10) {
+                Button("Open in Chrome Web Store") { ChromeIntegration.openStoreListing() }
+                    .keyboardShortcut(.defaultAction)
+                if connectedProfiles > 0 {
+                    Label("Connected (\(connectedProfiles) profile\(connectedProfiles == 1 ? "" : "s"))", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+            }
+            if let folder = ChromeIntegration.extensionFolder {
+                Divider()
+                developerSteps(folder)
+            }
+        }
+        .padding(22)
+        .frame(width: 520, alignment: .topLeading)
+        .task {
+            // Show the moment Chrome connects, so nobody has to guess whether it worked.
+            while !Task.isCancelled {
+                connectedProfiles = ChromeIntegration.source.map { $0.isConnected ? $0.connectedProfiles.count : 0 } ?? 0
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    /// Developer builds only (build.sh writes the folder into Info.plist): load the unpacked copy.
+    private func developerSteps(_ folder: URL) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Developer build: load the unpacked copy instead").font(.headline)
+            step(1, "In Chrome, go to chrome://extensions and turn on Developer mode.")
+            step(2, "Click Load unpacked and choose the extension folder.")
+            step(3, "The card should read ID \(NativeHostInstaller.extensionID).")
             HStack(spacing: 10) {
                 Button("Copy chrome://extensions") {
                     let pb = NSPasteboard.general
@@ -247,22 +298,11 @@ private struct ChromeHelperView: View {
                     pb.setString("chrome://extensions", forType: .string)
                     copied = true
                 }
-                Button("Show Extension Folder") {
-                    if let url = ChromeIntegration.extensionFolder {
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
-                    }
-                }
-                .disabled(ChromeIntegration.extensionFolder == nil)
+                Button("Show Extension Folder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
                 if copied { Text("Copied").foregroundStyle(.secondary) }
             }
-            Text("To add it to another profile, switch profiles from the picture at the top right of Chrome and start again at step 1.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
-        .padding(22)
-        .frame(width: 520, alignment: .topLeading)
+        .font(.callout)
     }
 
     private func step(_ n: Int, _ text: String) -> some View {
