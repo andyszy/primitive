@@ -180,6 +180,7 @@ async function buildTabsMessage() {
         audible: !!t.audible,
         incognito: !!t.incognito,
         lastAccessed: typeof t.lastAccessed === 'number' ? t.lastAccessed : null,
+        groupId: typeof t.groupId === 'number' ? t.groupId : -1,
       });
     }
   }
@@ -278,6 +279,14 @@ function needString(msg, key) {
   return msg[key];
 }
 
+async function tabOrNull(tabId) {
+  try {
+    return await chrome.tabs.get(tabId);
+  } catch (e) {
+    return null;
+  }
+}
+
 async function runCommand(msg) {
   switch (msg.name) {
     case 'activateTab': {
@@ -306,9 +315,9 @@ async function runCommand(msg) {
         await chrome.windows.create({ url, focused: active, type: 'normal' });
         return {};
       }
-      await chrome.tabs.create({ url, active, windowId: w.id });
+      const tab = await chrome.tabs.create({ url, active, windowId: w.id });
       if (active) await chrome.windows.update(w.id, { focused: true });
-      return {};
+      return { tabId: tab && typeof tab.id === 'number' ? tab.id : null, windowId: w.id };
     }
     case 'closeTab': {
       await chrome.tabs.remove(needNumber(msg, 'tabId'));
@@ -340,6 +349,34 @@ async function runCommand(msg) {
       await sendBookmarks();
       await sendHistory();
       return {};
+    }
+    case 'groupTabWith': {
+      // Commands are sent to every connected profile; only the one that has the anchor acts.
+      const tabId = needNumber(msg, 'tabId');
+      const anchorTabId = needNumber(msg, 'anchorTabId');
+      const anchor = await tabOrNull(anchorTabId);
+      if (!anchor) throw new Error('notFound');
+      if (typeof anchor.groupId !== 'number' || anchor.groupId === -1) throw new Error('anchor tab is not in a group');
+      const tab = await tabOrNull(tabId);
+      if (!tab) throw new Error(`tab ${tabId} is not in this profile`);
+      if (tab.windowId !== anchor.windowId) {
+        // tabs.move keeps the moved tab inactive in its new window.
+        await chrome.tabs.move(tabId, { windowId: anchor.windowId, index: -1 });
+      }
+      // chrome.tabs.group needs no tabGroups permission.
+      const groupId = await chrome.tabs.group({ tabIds: [tabId], groupId: anchor.groupId });
+      return { groupId, windowId: anchor.windowId };
+    }
+    case 'ungroupTab': {
+      const tabId = needNumber(msg, 'tabId');
+      if (!(await tabOrNull(tabId))) throw new Error('notFound');
+      await chrome.tabs.ungroup(tabId);
+      return {};
+    }
+    case 'reloadSelf': {
+      // Reply first; the reload ends this worker and the new code reconnects on its own.
+      setTimeout(() => chrome.runtime.reload(), 200);
+      return { version: chrome.runtime.getManifest().version };
     }
     case 'focusAddressBar':
       // No extension API can focus the omnibox.
@@ -379,7 +416,7 @@ for (const ev of [
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (
     'title' in changeInfo || 'url' in changeInfo || 'favIconUrl' in changeInfo || 'status' in changeInfo ||
-    'pinned' in changeInfo || 'audible' in changeInfo
+    'pinned' in changeInfo || 'audible' in changeInfo || 'groupId' in changeInfo
   ) {
     connectIfNeeded();
     scheduleSnapshot();

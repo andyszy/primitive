@@ -15,12 +15,15 @@ public struct ChromeTab: Codable, Sendable, Equatable {
     public var incognito: Bool
     /// Milliseconds since 1970.
     public var lastAccessed: Double?
+    /// The tab group, -1 for none. Absent from helpers before 0.2.0.
+    public var groupId: Int?
 
     public init(
         tabId: Int, windowId: Int, index: Int, title: String, url: String, favIconUrl: String? = nil,
         active: Bool = false, pinned: Bool = false, audible: Bool = false, incognito: Bool = false,
-        lastAccessed: Double? = nil
+        lastAccessed: Double? = nil, groupId: Int? = nil
     ) {
+        self.groupId = groupId
         self.tabId = tabId
         self.windowId = windowId
         self.index = index
@@ -123,6 +126,15 @@ public struct ChromeReply: Codable, Sendable, Equatable {
     public var error: String?
     public var tab: Tab?
     public var windowId: Int?
+    /// `openTab` (0.2.0+): the new tab.
+    public var tabId: Int?
+    /// `groupTabWith`: the group the tab joined.
+    public var groupId: Int?
+    /// `reloadSelf`: the version about to reload.
+    public var version: String?
+
+    /// The extension's answer when the target isn't in its profile.
+    public var isNotFound: Bool { !ok && error == "notFound" }
 }
 
 /// Anything the extension sends.
@@ -192,6 +204,12 @@ public enum ChromeCommand: Sendable, Equatable {
     case moveTabToWindow(tabId: Int, windowId: Int)
     case getActiveTab
     case resync
+    /// Moves `tabId` into the tab group of `anchorTabId` (into its window first if needed).
+    /// Only the profile that has the anchor acts; the others reply `notFound`.
+    case groupTabWith(tabId: Int, anchorTabId: Int)
+    case ungroupTab(tabId: Int)
+    /// `chrome.runtime.reload()`, after the reply.
+    case reloadSelf
 
     struct Wire: Encodable {
         var type = "command"
@@ -202,6 +220,7 @@ public enum ChromeCommand: Sendable, Equatable {
         var url: String?
         var active: Bool?
         var popup: Bool?
+        var anchorTabId: Int?
     }
 
     public func encoded(id: String) -> Data {
@@ -215,6 +234,9 @@ public enum ChromeCommand: Sendable, Equatable {
         case .moveTabToWindow(let t, let win): (w.name, w.tabId, w.windowId) = ("moveTabToWindow", t, win)
         case .getActiveTab: w.name = "getActiveTab"
         case .resync: w.name = "resync"
+        case .groupTabWith(let t, let a): (w.name, w.tabId, w.anchorTabId) = ("groupTabWith", t, a)
+        case .ungroupTab(let t): (w.name, w.tabId) = ("ungroupTab", t)
+        case .reloadSelf: w.name = "reloadSelf"
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

@@ -76,7 +76,7 @@ public final class ChromeSource: Source {
         var favicons: [ItemID: URL] = [:]
         var profiles: [ChromeProfileInfo] = []
         var tabWindows: [ItemID: Int] = [:]
-        var profileHook: (@Sendable (ProfileChange, String) -> Void)?
+        var profileHook: (@Sendable (ProfileChange, ChromeProfileInfo) -> Void)?
     }
 
     /// State the app reads synchronously (favicons, connected profiles).
@@ -106,10 +106,17 @@ public final class ChromeSource: Source {
                 $0.tabWindows = windows
                 return before
             }
-            let old = Set(before.map(\.id)), new = Set(profiles.map(\.id))
-            guard old != new, let report = hook else { return }
-            for p in profiles where !old.contains(p.id) { report(.connected, p.label) }
-            for p in before where !new.contains(p.id) { report(.disconnected, p.label) }
+            guard let report = hook else { return }
+            let old = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let new = Set(profiles.map(\.id))
+            for p in profiles {
+                if let was = old[p.id] {
+                    if was.extensionVersion != p.extensionVersion { report(.connected, p) }
+                } else {
+                    report(.connected, p)
+                }
+            }
+            for p in before where !new.contains(p.id) { report(.disconnected, p) }
         }
     }
 
@@ -120,8 +127,9 @@ public final class ChromeSource: Source {
 
     /// True while at least one extension is connected.
     public enum ProfileChange: Sendable { case connected, disconnected }
-    /// Called once per Chrome profile whose helper connects or disconnects, with its label.
-    public func onProfileChange(_ report: @escaping @Sendable (ProfileChange, String) -> Void) {
+    /// Called once per Chrome profile whose helper connects (or reports a new version) or
+    /// disconnects.
+    public func onProfileChange(_ report: @escaping @Sendable (ProfileChange, ChromeProfileInfo) -> Void) {
         shared.withLock { $0.profileHook = report }
     }
 
@@ -146,6 +154,38 @@ public final class ChromeSource: Source {
     /// Opens a URL in a new tab of the most recently focused profile.
     public func openTab(_ url: URL, active: Bool = true) async throws { try await engine.openTab(url, active: active) }
 
+    /// One profile's answer to a command sent to every connected profile.
+    public struct ProfileReply: Sendable {
+        public var profileID: String
+        public var label: String
+        public var version: String?
+        /// nil when the command never got an answer (see `failure`).
+        public var reply: ChromeReply?
+        public var failure: String?
+    }
+
+    /// Sends a command to every connected profile and collects each answer (ok or not).
+    public func broadcast(_ command: ChromeCommand) async -> [ProfileReply] { await engine.broadcast(command) }
+
+    /// Opens a URL in a background tab of the most recently focused profile.
+    /// The reply carries the new tab's id from helpers 0.2.0 and later.
+    public func openBackgroundTab(_ url: URL) async throws -> ProfileReply { try await engine.openBackgroundTab(url) }
+
+    /// Sends a command to one profile and returns its answer, ok or not.
+    public func send(_ command: ChromeCommand, toProfile id: String) async throws -> ChromeReply {
+        try await engine.sendRaw(command, profile: id)
+    }
+
+    /// The connected profile that reported this tab id, if any.
+    public func profile(ofTab tabId: Int) -> String? {
+        shared.withLock { s in
+            for id in s.tabWindows.keys {
+                if case .extensionTab(let pid, let t)? = ChromeItemMapper.ref(forKey: id.key), t == tabId { return pid }
+            }
+            return nil
+        }
+    }
+
     /// Closes an open tab.
     public func closeTab(_ item: Item) async throws { try await engine.closeTab(item) }
 
@@ -168,6 +208,11 @@ public final class ChromeSource: Source {
         } catch let e as ChromeSourceError {
             throw SourceError.failed(Self.describe(e))
         }
+    }
+
+    static func describe(_ e: any Error) -> String {
+        if let e = e as? ChromeSourceError { return describe(e) }
+        return String(describing: e)
     }
 
     static func describe(_ e: ChromeSourceError) -> String {
@@ -320,6 +365,37 @@ public final class ChromeSource: Source {
             }
             guard reply.ok else { throw ChromeSourceError.extensionError(reply.error ?? "unknown error") }
             return reply
+        }
+
+        /// Like `send`, but returns the reply even when it isn't ok.
+        private func sendAny(_ command: ChromeCommand, connection: Int) async throws -> ChromeReply {
+            do {
+                return try await send(command, connection: connection)
+            } catch ChromeSourceError.extensionError(let message) {
+                return ChromeReply(id: "", ok: false, error: message)
+            }
+        }
+
+        func sendRaw(_ command: ChromeCommand, profile pid: String) async throws -> ChromeReply {
+            try await sendAny(command, connection: try connection(forProfile: pid))
+        }
+
+        func broadcast(_ command: ChromeCommand) async -> [ProfileReply] {
+            var out: [ProfileReply] = []
+            for p in state.connectedProfiles {
+                guard let c = p.connection else { continue }
+                var r = ProfileReply(profileID: p.id, label: p.label, version: p.extensionVersion)
+                do { r.reply = try await sendAny(command, connection: c) } catch { r.failure = ChromeSource.describe(error) }
+                out.append(r)
+            }
+            return out
+        }
+
+        func openBackgroundTab(_ url: URL) async throws -> ProfileReply {
+            guard let p = state.mostRecentProfile, let c = p.connection else { throw ChromeSourceError.notConnected }
+            var r = ProfileReply(profileID: p.id, label: p.label, version: p.extensionVersion)
+            r.reply = try await sendAny(.openTab(url: url.absoluteString, active: false), connection: c)
+            return r
         }
 
         private func expire(_ id: String) {

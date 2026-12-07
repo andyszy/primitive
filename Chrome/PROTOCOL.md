@@ -63,10 +63,10 @@ options page, default "Chrome").
 | type | when | body |
 |---|---|---|
 | `hello` | on connect, on label change | `extensionVersion`, `incognitoAllowed` |
-| `tabs` | on connect, then 50 ms after any tab or window event | `focusedWindowId`, `lastFocusedWindowId` (normal windows only), `lastFocusedAt` (ms), `windows[]` {`windowId`, `focused`, `type`, `state`, `incognito`}, `tabs[]` {`tabId`, `windowId`, `index`, `title`, `url`, `favIconUrl`, `active`, `pinned`, `audible`, `incognito`, `lastAccessed`} |
+| `tabs` | on connect, then 50 ms after any tab or window event | `focusedWindowId`, `lastFocusedWindowId` (normal windows only), `lastFocusedAt` (ms), `windows[]` {`windowId`, `focused`, `type`, `state`, `incognito`}, `tabs[]` {`tabId`, `windowId`, `index`, `title`, `url`, `favIconUrl`, `active`, `pinned`, `audible`, `incognito`, `lastAccessed`, `groupId` (-1 for none; 0.2.0+)} |
 | `bookmarks` | on connect, 2 s after a bookmark change | `items[]` {`title`, `url`} |
 | `history` | on connect, every 10 min, 5 s after a visit | `items[]` {`title`, `url`, `lastVisitTime`, `visitCount`, `typedCount`}: last 90 days, at most 3000 |
-| `reply` | answer to a command | `id`, `ok`, `error?`, plus `tab` for `getActiveTab`, `windowId` for `moveTabToNewWindow` |
+| `reply` | answer to a command | `id`, `ok`, `error?`, plus `tab` for `getActiveTab`, `windowId` for `moveTabToNewWindow`, `tabId` and `windowId` for `openTab` (0.2.0+), `groupId` and `windowId` for `groupTabWith`, `version` for `reloadSelf` |
 
 Every `tabs` message is a full snapshot. Incognito windows and tabs are left out unless the
 extension is allowed in incognito. The signed-in profile email is not sent: reading it needs
@@ -82,13 +82,38 @@ the `identity` permission.
 |---|---|---|
 | `activateTab` | `tabId`, `windowId` | `tabs.update(active)` then `windows.update(focused)` |
 | `navigateActiveTab` | `url` | loads `url` in the active tab of the last focused normal window |
-| `openTab` | `url`, `active` | new tab in the last focused normal window (a new window if there is none) |
+| `openTab` | `url`, `active` | new tab in the last focused normal window (a new window if there is none); 0.2.0+ replies with its `tabId` |
 | `closeTab` | `tabId` | `tabs.remove` |
 | `moveTabToNewWindow` | `tabId`, `popup` | `windows.create({tabId, type: popup ? 'popup' : 'normal'})`. Chrome's docs list no restriction on `tabId` with type `popup`; not yet tried in a real Chrome |
 | `moveTabToWindow` | `tabId`, `windowId` | `tabs.move` to the end, select it, focus the window |
 | `getActiveTab` | | replies `tab` {`tabId`, `windowId`, `title`, `url`} |
 | `resync` | | sends hello, tabs, bookmarks and history again |
 | `focusAddressBar` | | always fails: no extension API can focus the address bar |
+| `groupTabWith` | `tabId`, `anchorTabId` | 0.2.0+. If this profile has no tab `anchorTabId`, fails with error `notFound`. Fails if the anchor isn't in a group (`groupId` -1) or `tabId` isn't in this profile. Otherwise moves `tabId` to the end of the anchor's window if it's elsewhere (it stays inactive), then `tabs.group({tabIds:[tabId], groupId})`. Replies `groupId`, `windowId` |
+| `ungroupTab` | `tabId` | 0.2.0+. `tabs.ungroup`; `notFound` if the tab isn't in this profile |
+| `reloadSelf` | | 0.2.0+. Replies `version`, then `chrome.runtime.reload()` 200 ms later; the new code reconnects and sends `hello` with its version |
+
+Grouping commands go to every connected profile, since tab ids are unique across Chrome's
+profiles but each extension sees only its own: exactly one profile should succeed and the rest
+reply `notFound`. Helpers older than 0.2.0 answer the new commands with `unknown command …`.
+`tabs.group`, `tabs.ungroup` and `tab.groupId` need no `tabGroups` permission, so none was added.
+
+## Debug CLI
+
+`Lightspeed.app/Contents/MacOS/lightspeed-ctl` talks to the running app over
+`~/Library/Application Support/Lightspeed/control.sock` (mode 0600, same user only; not opened
+by `--self-test` or `--show-once` runs). One JSON array of arguments per connection, plain text
+back. It prints ids, counts and status, never titles or URLs.
+
+    lightspeed-ctl chrome versions
+    lightspeed-ctl chrome open https://example.com      # background tab: prints tab id, profile, window
+    lightspeed-ctl chrome group <tabId> <anchorTabId>
+    lightspeed-ctl chrome ungroup <tabId>
+    lightspeed-ctl chrome close <tabId>
+    lightspeed-ctl chrome reload-helpers
+
+`group`, `ungroup` and `close` only accept tabs that `chrome open` opened during the current
+run of the app, so they can't move or close one of the user's own tabs.
 
 ## The host
 

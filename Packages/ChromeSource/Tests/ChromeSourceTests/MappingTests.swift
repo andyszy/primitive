@@ -128,4 +128,46 @@ import Testing
         #expect(nav.hasPrefix(#"{"type":"command","#))
         #expect(nav.contains(#""url":"https://a.test/?q=\"x\"""#))
     }
+
+    @Test func encodesGroupingAndReloadCommands() throws {
+        func obj(_ c: ChromeCommand) throws -> [String: Any] {
+            let data = c.encoded(id: "k")
+            #expect(String(decoding: data, as: UTF8.self).hasPrefix(#"{"type":"command","#))
+            return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        }
+        let g = try obj(.groupTabWith(tabId: 7, anchorTabId: 9))
+        #expect(g["name"] as? String == "groupTabWith" && g["tabId"] as? Int == 7 && g["anchorTabId"] as? Int == 9)
+        #expect(g["windowId"] == nil && g["url"] == nil)
+        let u = try obj(.ungroupTab(tabId: 7))
+        #expect(u["name"] as? String == "ungroupTab" && u["tabId"] as? Int == 7 && u["anchorTabId"] == nil)
+        let r = try obj(.reloadSelf)
+        #expect(r["name"] as? String == "reloadSelf" && r.count == 3)
+    }
+
+    @Test func decodesNewReplyFieldsAndGroupIds() throws {
+        let open = try ChromeInbound.decode(Data(#"{"type":"reply","id":"1","ok":true,"tabId":55,"windowId":3}"#.utf8))
+        #expect(open == .reply(ChromeReply(id: "1", ok: true, windowId: 3, tabId: 55)))
+        let group = try ChromeInbound.decode(Data(#"{"type":"reply","id":"2","ok":true,"groupId":8,"windowId":3}"#.utf8))
+        #expect(group == .reply(ChromeReply(id: "2", ok: true, windowId: 3, groupId: 8)))
+        guard case .reply(let nf) = try ChromeInbound.decode(Data(#"{"type":"reply","id":"3","ok":false,"error":"notFound"}"#.utf8)) else {
+            Issue.record("not a reply")
+            return
+        }
+        #expect(nf.isNotFound)
+        #expect(!ChromeReply(id: "4", ok: false, error: "unknown command groupTabWith").isNotFound)
+        let reload = try ChromeInbound.decode(Data(#"{"type":"reply","id":"5","ok":true,"version":"0.2.0"}"#.utf8))
+        #expect(reload == .reply(ChromeReply(id: "5", ok: true, version: "0.2.0")))
+        // Old helpers send no groupId; new ones send -1 or a group.
+        let tabs = try ChromeInbound.decode(Data(#"""
+            {"type":"tabs","profileInstanceId":"p","windows":[],"tabs":[
+            {"tabId":1,"windowId":2,"index":0,"title":"","url":"","active":false,"pinned":false,"audible":false,"incognito":false},
+            {"tabId":3,"windowId":2,"index":1,"title":"","url":"","active":false,"pinned":false,"audible":false,"incognito":false,"groupId":-1},
+            {"tabId":4,"windowId":2,"index":2,"title":"","url":"","active":false,"pinned":false,"audible":false,"incognito":false,"groupId":12}]}
+            """#.utf8))
+        guard case .tabs(let snap) = tabs else {
+            Issue.record("not tabs")
+            return
+        }
+        #expect(snap.tabs.map(\.groupId) == [nil, -1, 12])
+    }
 }

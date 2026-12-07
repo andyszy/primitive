@@ -40,6 +40,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Lightspeed"
 # Chrome's native messaging host. Chrome starts it from the path in the manifest the app writes.
 cp "$HOST_BIN" "$APP/Contents/MacOS/lightspeed-chrome-host"
+# Debug CLI for the running app: Contents/MacOS/lightspeed-ctl chrome versions
+cp "$BIN_DIR/lightspeed-ctl" "$APP/Contents/MacOS/lightspeed-ctl"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -72,6 +74,7 @@ IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple 
 if [[ -n "$IDENTITY" ]]; then
   # Nested code first, then the bundle (which seals it).
   codesign --force --sign "$IDENTITY" --identifier "dev.lightspeed.chrome-host" "$APP/Contents/MacOS/lightspeed-chrome-host" 2>/dev/null
+  codesign --force --sign "$IDENTITY" --identifier "dev.lightspeed.ctl" "$APP/Contents/MacOS/lightspeed-ctl" 2>/dev/null
   codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$APP" 2>/dev/null
   echo "    signed with an Apple Development identity"
 else
@@ -83,6 +86,7 @@ else
   echo "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
   echo ""
   codesign --force --sign - --identifier "dev.lightspeed.chrome-host" "$APP/Contents/MacOS/lightspeed-chrome-host"
+  codesign --force --sign - --identifier "dev.lightspeed.ctl" "$APP/Contents/MacOS/lightspeed-ctl"
   codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
 fi
 codesign --verify --strict "$APP"

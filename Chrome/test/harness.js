@@ -24,7 +24,7 @@ function makeChrome() {
       { id: 3, focused: false, type: 'normal', state: 'normal', incognito: true },
     ],
     tabs: [
-      { id: 11, windowId: 1, index: 0, title: 'Docs', url: 'https://docs.test/', favIconUrl: 'https://docs.test/f.ico', active: true, pinned: true, audible: false, incognito: false, lastAccessed: 1000 },
+      { id: 11, windowId: 1, groupId: 5, index: 0, title: 'Docs', url: 'https://docs.test/', favIconUrl: 'https://docs.test/f.ico', active: true, pinned: true, audible: false, incognito: false, lastAccessed: 1000 },
       { id: 12, windowId: 1, index: 1, title: 'Mail', url: 'https://mail.test/', active: false, pinned: false, audible: true, incognito: false, lastAccessed: 900 },
       { id: 21, windowId: 2, index: 0, title: '', url: '', pendingUrl: 'https://loading.test/', active: true, pinned: false, audible: false, incognito: false },
       { id: 31, windowId: 3, index: 0, title: 'Private', url: 'https://private.test/', active: true, pinned: false, audible: false, incognito: true },
@@ -63,7 +63,9 @@ function makeChrome() {
         }
         return port;
       },
-      getManifest: () => ({ version: '0.1.0' }),
+      getManifest: () => ({ version: '0.2.0' }),
+      reloaded: 0,
+      reload() { this.reloaded++; },
       onStartup: ev(),
       onInstalled: ev(),
     },
@@ -112,6 +114,13 @@ function makeChrome() {
         return state.tabs.filter((t) => (q.active === undefined || t.active === q.active) && (q.windowId === undefined || t.windowId === q.windowId)).map((t) => ({ ...t }));
       },
       async create(props) { rec(['tabs.create', props]); return { id: 99, ...props }; },
+      async get(id) {
+        const t = state.tabs.find((x) => x.id === id);
+        if (!t) throw new Error(`No tab with id: ${id}.`);
+        return { groupId: -1, ...t };
+      },
+      async group(opts) { rec(['tabs.group', opts]); return opts.groupId; },
+      async ungroup(id) { rec(['tabs.ungroup', id]); },
       async remove(id) {
         rec(['tabs.remove', id]);
         if (!state.tabs.some((t) => t.id === id)) throw new Error(`No tab with id: ${id}.`);
@@ -198,7 +207,7 @@ async function test(name, fn) {
       assert.equal(m.profileLabel, 'Chrome');
       assert.equal(Object.keys(m)[0], 'type', 'type comes first so the host can read it cheaply');
     }
-    assert.equal(port.sent[0].extensionVersion, '0.1.0');
+    assert.equal(port.sent[0].extensionVersion, '0.2.0');
     assert.equal(port.sent[0].incognitoAllowed, false);
   });
 
@@ -209,7 +218,8 @@ async function test(name, fn) {
     assert.equal(tabs.lastFocusedWindowId, 1);
     assert.ok(typeof tabs.lastFocusedAt === 'number');
     assert.deepEqual(tabs.tabs.map((t) => t.tabId), [11, 12, 21]);
-    assert.deepEqual(Object.keys(tabs.tabs[0]).sort(), ['active', 'audible', 'favIconUrl', 'incognito', 'index', 'lastAccessed', 'pinned', 'tabId', 'title', 'url', 'windowId']);
+    assert.deepEqual(Object.keys(tabs.tabs[0]).sort(), ['active', 'audible', 'favIconUrl', 'groupId', 'incognito', 'index', 'lastAccessed', 'pinned', 'tabId', 'title', 'url', 'windowId']);
+    assert.deepEqual(tabs.tabs.map((t) => t.groupId), [5, -1, -1]);
     assert.equal(tabs.tabs[0].pinned, true);
     assert.equal(tabs.tabs[1].audible, true);
     assert.equal(tabs.tabs[2].url, 'https://loading.test/');
@@ -286,7 +296,7 @@ async function test(name, fn) {
   await test('openTab opens in the last focused window', async () => {
     chrome._state.calls.length = 0;
     const r = await command(port, { id: 'o1', name: 'openTab', url: 'https://new.test/', active: false });
-    assert.equal(r.ok, true);
+    assert.deepEqual(r, { type: 'reply', id: 'o1', ok: true, tabId: 99, windowId: 1 });
     assert.deepEqual(chrome._state.calls, [['tabs.create', { url: 'https://new.test/', active: false, windowId: 1 }]]);
   });
 
@@ -302,6 +312,40 @@ async function test(name, fn) {
     const r = await command(port, { id: 'm2', name: 'moveTabToWindow', tabId: 11, windowId: 2 });
     assert.equal(r.ok, true);
     assert.deepEqual(chrome._state.calls.map((c) => c[0]), ['tabs.move', 'tabs.update', 'windows.update']);
+  });
+
+  await test('groupTabWith moves the tab to the anchor window and joins its group', async () => {
+    chrome._state.calls.length = 0;
+    const r = await command(port, { id: 'gt1', name: 'groupTabWith', tabId: 21, anchorTabId: 11 });
+    assert.deepEqual(r, { type: 'reply', id: 'gt1', ok: true, groupId: 5, windowId: 1 });
+    assert.deepEqual(chrome._state.calls, [['tabs.move', 21, { windowId: 1, index: -1 }], ['tabs.group', { tabIds: [21], groupId: 5 }]]);
+    chrome._state.calls.length = 0;
+    const same = await command(port, { id: 'gt2', name: 'groupTabWith', tabId: 12, anchorTabId: 11 });
+    assert.equal(same.ok, true);
+    assert.deepEqual(chrome._state.calls.map((c) => c[0]), ['tabs.group'], 'same window: no move');
+  });
+
+  await test('groupTabWith: unknown anchor is notFound, ungrouped anchor is an error', async () => {
+    chrome._state.calls.length = 0;
+    assert.deepEqual(await command(port, { id: 'gt3', name: 'groupTabWith', tabId: 21, anchorTabId: 4040 }), { type: 'reply', id: 'gt3', ok: false, error: 'notFound' });
+    assert.deepEqual(await command(port, { id: 'gt4', name: 'groupTabWith', tabId: 21, anchorTabId: 12 }), { type: 'reply', id: 'gt4', ok: false, error: 'anchor tab is not in a group' });
+    assert.deepEqual(await command(port, { id: 'gt5', name: 'groupTabWith', tabId: 4040, anchorTabId: 11 }), { type: 'reply', id: 'gt5', ok: false, error: 'tab 4040 is not in this profile' });
+    assert.deepEqual(chrome._state.calls, [], 'nothing moved or grouped');
+  });
+
+  await test('ungroupTab ungroups a tab of this profile, notFound otherwise', async () => {
+    chrome._state.calls.length = 0;
+    assert.deepEqual(await command(port, { id: 'ug1', name: 'ungroupTab', tabId: 11 }), { type: 'reply', id: 'ug1', ok: true });
+    assert.deepEqual(await command(port, { id: 'ug2', name: 'ungroupTab', tabId: 4040 }), { type: 'reply', id: 'ug2', ok: false, error: 'notFound' });
+    assert.deepEqual(chrome._state.calls, [['tabs.ungroup', 11]]);
+  });
+
+  await test('reloadSelf replies with the version, then reloads', async () => {
+    const r = await command(port, { id: 'rs1', name: 'reloadSelf' });
+    assert.deepEqual(r, { type: 'reply', id: 'rs1', ok: true, version: '0.2.0' });
+    assert.equal(chrome.runtime.reloaded, 0, 'not before the reply is out');
+    await tick(250);
+    assert.equal(chrome.runtime.reloaded, 1);
   });
 
   await test('errors come back as ok:false with a message', async () => {

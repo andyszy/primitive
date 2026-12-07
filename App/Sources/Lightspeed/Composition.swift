@@ -22,8 +22,8 @@ enum Composition {
         let windows = WindowsSource()
         windowsSource = windows
         let chrome = ChromeSource()
-        chrome.onProfileChange { change, label in
-            Log.notice("chrome helper \(change == .connected ? "connected" : "disconnected"): profile \(label)")
+        chrome.onProfileChange { change, p in
+            Log.notice("chrome helper \(change == .connected ? "connected" : "disconnected"): profile \(p.label), version \(p.extensionVersion ?? "unknown")")
         }
         chromeSource = chrome
         return [

@@ -32,8 +32,15 @@ let package = Package(
                 .product(name: "ClaudeSource", package: "ClaudeSource"),
                 .product(name: "SystemSources", package: "SystemSources"),
                 .product(name: "ChromeSource", package: "ChromeSource"),
+                .product(name: "ChromeWire", package: "ChromeSource"),
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // Debug CLI for the running app (see ControlServer.swift).
+        .executableTarget(
+            name: "lightspeed-ctl",
+            dependencies: [.product(name: "ChromeWire", package: "ChromeSource")],
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "LightspeedAppLogicTests",

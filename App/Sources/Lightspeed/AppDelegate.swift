@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let showOnce = CommandLine.arguments.contains("--show-once")
     /// `--self-test`: in-process end-to-end test (see SelfTest.swift); exits 0/1.
     private let selfTest = CommandLine.arguments.contains("--self-test")
+    /// `lightspeed-ctl`'s socket; not started on debug runs.
+    private var control: ControlServer?
     private var isDebugRun: Bool { showOnce || selfTest }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -75,6 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             takeover.start()
             self.takeover = takeover
             statusItem.takeover = takeover
+            let commands = ControlCommands()
+            let control = ControlServer { args in await commands.run(args) }
+            control.start()
+            self.control = control
         }
 
         if showOnce { runShowOnce() }
@@ -86,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        control?.stop()
         registry?.stop()
     }
 
