@@ -136,14 +136,14 @@ final class PanelController: NSObject, NSWindowDelegate {
     // MARK: show / hide
 
     /// Supplies "where the user is now" for flip-to-previous (set by the app delegate).
-    var presentationSnapshot: () -> Snapshot? = { nil }
+    var presentationSnapshot: (PanelPreset) -> Snapshot? = { _ in nil }
 
-    func show(mode: SummonMode, prefill: String? = nil, start: CFTimeInterval, takeKey: Bool = true) {
+    func show(mode: SummonMode, prefill: String? = nil, preset: PanelPreset = .none, start: CFTimeInterval, takeKey: Bool = true) {
         showStart = start
         signpostState = Log.signposter.beginInterval("show")
         // Size before ordering front: no first-frame resize.
         adoptScreenUnderMouse()
-        model.prepareForShow(mode: mode, prefill: prefill, snapshot: presentationSnapshot())
+        model.prepareForShow(mode: mode, prefill: prefill, snapshot: presentationSnapshot(preset), preset: preset)
         place()
         if takeKey {
             panel.makeKeyAndOrderFront(nil)
@@ -234,6 +234,8 @@ final class PanelController: NSObject, NSWindowDelegate {
     @objc private func frameTick(_ link: CADisplayLink) {
         link.invalidate()
         displayLink = nil
+        // AppleScript tab read (no extension) once the first frame is up, off the show's path.
+        ChromeIntegration.refreshOnShow()
         guard let start = showStart else { return }
         showStart = nil
         let ms = (CACurrentMediaTime() - start) * 1000

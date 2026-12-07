@@ -31,6 +31,8 @@ final class SelfTest {
     func run() {
         Task { @MainActor in
             await body()
+            await claudeModeSteps()
+            await chromeSteps()
             let line = "\(failures == 0 ? "PASS" : "FAIL") self-test: \(passes) passed, \(failures) failed, \(ms(since: started)) total"
             report(line)
             fflush(stdout)
@@ -275,6 +277,106 @@ final class SelfTest {
         guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(dest, image, nil)
         CGImageDestinationFinalize(dest)
+    }
+
+    // MARK: Claude ⌘L / ⌘T (rows and URLs only; no claude:// link is opened)
+
+    private func claudeModeSteps() async {
+        var t = CACurrentMediaTime()
+        panel.show(mode: .global, preset: .claudeSwitch, start: t, takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        let cur = registry.currentClaudeSession()
+        let rows = model.rows
+        let allSessions = !rows.isEmpty && rows.allSatisfy { $0.item.kind == .session }
+        let currentFirst = cur.map { rows.first?.item.id == $0.item.id } ?? false
+        check("Claude ⌘L: switch session", t,
+              model.scope == .claude && model.query.isEmpty && allSessions && currentFirst && (rows.count < 2 || model.selectedIndex == 1),
+              "rows=\(rows.count) more=\(model.moreCount) currentFirst=\(currentFirst) currentByWindowTitle=\(cur?.exact ?? false) selected=\(model.selectedIndex)")
+        panel.hide()
+
+        t = CACurrentMediaTime()
+        let folder = registry.newSessionFolder()
+        panel.show(mode: .global, preset: .claudeNewSession(folder: folder), start: t, takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        let blank = model.rows.first?.item.url
+        let blankOK = model.rows.count == 1 && blank == ClaudeModes.newSessionURL(text: "", folder: folder)
+            && blank?.absoluteString.hasPrefix("claude://code/new") == true
+        let text = "fix the flaky test"
+        type(text)
+        let r = model.rows
+        let newOK = r.first?.item.url == ClaudeModes.newSessionURL(text: text, folder: folder)
+            && r.first?.item.url?.absoluteString.hasPrefix("claude://code/new?q=fix%20the%20flaky%20test") == true
+        let askOK = r.count >= 2 && r[1].item.url?.absoluteString == "claude://claude.ai/new?q=fix%20the%20flaky%20test"
+        let asks = r.filter { $0.item.id.key == "ask" }.count
+        let labelOK = model.selectedIndex == 0 && model.selectedRow.map(model.verbLabel) == "Start"
+        check("Claude ⌘T: new session rows", t, blankOK && newOK && askOK && asks == 1 && labelOK,
+              "blank=\(blankOK) new=\(newOK) ask=\(askOK) askRows=\(asks) rows=\(r.count) folderKnown=\(folder != nil) label=\(labelOK)")
+        type("")
+        panel.hide()
+    }
+
+    // MARK: Chrome
+
+    /// Tabs arrive (AppleScript fallback without the extension), and ↵ on a tab row brings
+    /// Chrome forward on that tab. Then the previous tab and the previous app are put back.
+    private func chromeSteps() async {
+        guard let chrome = ChromeIntegration.source else { return report("SKIP chrome: no Chrome source") }
+        guard let chromeApp = NSRunningApplication.runningApplications(withBundleIdentifier: ChromeIntegration.bundleID).first else {
+            return report("SKIP chrome: Chrome isn't running")
+        }
+        let prevApp = NSWorkspace.shared.frontmostApplication
+        let viaExtension = chrome.isConnected
+        var t = CACurrentMediaTime()
+        if !viaExtension { await chrome.refreshNow() }
+        _ = await waitUntil(3) { self.registry.items(of: .chrome).contains { $0.kind == .tab } }
+        let tabs = registry.items(of: .chrome).filter { $0.kind == .tab }
+        check(viaExtension ? "Chrome tabs (extension)" : "Chrome tabs (AppleScript fallback)", t, !tabs.isEmpty,
+              "tabs=\(tabs.count)")
+        guard !tabs.isEmpty else { return }
+
+        let prev = await chrome.currentTab()
+        guard let prev, let target = tabs.first(where: { $0.url != nil && $0.url != prev.url && !$0.title.isEmpty }) else {
+            return report("SKIP chrome activation: needs two tabs with different URLs")
+        }
+        t = CACurrentMediaTime()
+        panel.show(mode: .global, start: t, takeKey: true)
+        _ = await waitUntil(1) { self.panel.panel.isKeyWindow }
+        type(String(target.title.prefix(60)))
+        guard let i = model.rows.firstIndex(where: { $0.item.id == target.id }) else {
+            panel.hide()
+            return fail("↵ activates a Chrome tab", t, "tab not in results (rows=\(model.rows.count))")
+        }
+        selectIndex(i)
+        key(36, "\r")
+        let switched = await waitAsync(3) {
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == chromeApp.processIdentifier
+            let cur = await chrome.currentTab()
+            return front && cur?.url == target.url && !self.panel.isVisible
+        }
+        check("↵ activates a Chrome tab", t, switched,
+              "chromeFront=\(NSWorkspace.shared.frontmostApplication?.processIdentifier == chromeApp.processIdentifier) panelHidden=\(!panel.isVisible)")
+
+        // Put the previous tab back, then the previous app.
+        t = CACurrentMediaTime()
+        await chrome.refreshNow()
+        try? await Task.sleep(for: .milliseconds(200))
+        var restoredTab = false
+        if let back = registry.items(of: .chrome).first(where: { $0.kind == .tab && $0.url == prev.url }) {
+            try? await registry.perform(.activate, on: back)
+            restoredTab = await waitAsync(2) { await chrome.currentTab()?.url == prev.url }
+        }
+        prevApp?.activate()
+        let restoredApp = await waitUntil(1.5) { NSWorkspace.shared.frontmostApplication == prevApp }
+        check("restore previous Chrome tab and app", t, restoredTab && restoredApp, "tab=\(restoredTab) app=\(restoredApp)")
+    }
+
+    private func waitAsync(_ seconds: Double, _ cond: @escaping @MainActor () async -> Bool) async -> Bool {
+        let deadline = CACurrentMediaTime() + seconds
+        while CACurrentMediaTime() < deadline {
+            if await cond() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return await cond()
     }
 
     private func raiseCheck(_ item: Item, pid: pid_t, name: String) async {

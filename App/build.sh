@@ -26,12 +26,20 @@ DEST="$HOME/Applications/Lightspeed.app"
 
 echo "==> swift build -c release"
 swift build -c release
-BIN="$(swift build -c release --show-bin-path)/Lightspeed"
+BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN="$BIN_DIR/Lightspeed"
+echo "==> swift build -c release --product lightspeed-chrome-host"
+swift build -c release --product lightspeed-chrome-host
+HOST_BIN="$BIN_DIR/lightspeed-chrome-host"
+# Where the unpacked Chrome extension lives (the app's "Install helper extension" window reveals it).
+EXTENSION_DIR="${0:A:h:h}/Chrome/extension"
 
 echo "==> assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Lightspeed"
+# Chrome's native messaging host. Chrome starts it from the path in the manifest the app writes.
+cp "$HOST_BIN" "$APP/Contents/MacOS/lightspeed-chrome-host"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -51,6 +59,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>LightspeedChromeExtensionPath</key><string>${EXTENSION_DIR}</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Lightspeed asks Google Chrome and System Events for your open tabs and windows so it can switch to the one you pick.</string>
 </dict>
@@ -61,6 +70,8 @@ plutil -lint -s "$APP/Contents/Info.plist"
 echo "==> signing"
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development/ { print $2; exit }')"
 if [[ -n "$IDENTITY" ]]; then
+  # Nested code first, then the bundle (which seals it).
+  codesign --force --sign "$IDENTITY" --identifier "dev.lightspeed.chrome-host" "$APP/Contents/MacOS/lightspeed-chrome-host" 2>/dev/null
   codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$APP" 2>/dev/null
   echo "    signed with an Apple Development identity"
 else
@@ -71,6 +82,7 @@ else
   echo "    !! Automation grants will NOT survive rebuilds.                         !!"
   echo "    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
   echo ""
+  codesign --force --sign - --identifier "dev.lightspeed.chrome-host" "$APP/Contents/MacOS/lightspeed-chrome-host"
   codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
 fi
 codesign --verify --strict "$APP"

@@ -10,6 +10,8 @@ final class LauncherViewModel {
     private(set) var query = ""
     private(set) var scope: Scope = .all
     private(set) var mode: SummonMode = .global
+    /// App-level preset on top of the engine (⌘L / ⌘T in Claude).
+    private(set) var preset: PanelPreset = .none
     private(set) var rows: [ResultRow] = []
     private(set) var counts: [Scope: Int] = [:]
     var selectedIndex = 0 { didSet { if oldValue != selectedIndex { layoutChanged() } } }
@@ -42,7 +44,7 @@ final class LauncherViewModel {
     var selectedRow: ResultRow? { rows.indices.contains(selectedIndex) ? rows[selectedIndex] : nil }
 
     var sectionTitle: String? {
-        guard query.isEmpty, !mode.isAddressBar else { return nil }
+        guard query.isEmpty, !mode.isAddressBar, !preset.isNewSession else { return nil }
         return scope == .all ? "Recent" : scope.title
     }
 
@@ -58,7 +60,7 @@ final class LauncherViewModel {
     func catalogChanged() {
         // Re-derive "where you are now" on the new snapshot rather than dropping it: a rebuild
         // landing just after a show (e.g. from the last switch's MRU bump) must not undo it.
-        presentationSnapshot = registry.presentationSnapshot()
+        presentationSnapshot = preset == .claudeSwitch ? registry.claudeSwitchSnapshot() : registry.presentationSnapshot()
         waitingCount = registry.waitingCount
         refresh(keepSelection: true)
     }
@@ -71,11 +73,14 @@ final class LauncherViewModel {
         var result = search(
             Query(text: query, scope: scope, mode: mode, now: Date(), maxRows: empty ? 1000 : Query.defaultMaxRows),
             in: snapshot)
-        if empty, scope == .all {
+        if empty, scope == .all, !preset.isNewSession {
             result = RecentsDedupe.apply(result, hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
         }
+        if case .claudeNewSession(let folder) = preset, scope == .all {
+            result = ClaudeModes.newSessionResults(result, text: query, folder: folder)
+        }
         // Empty query: show the first few in the engine's order, and say how many more there are.
-        if empty, result.rows.count > Self.recentsLimit {
+        if empty, !preset.isNewSession, result.rows.count > Self.recentsLimit {
             moreCount = result.rows.count - Self.recentsLimit
             result.rows = Array(result.rows.prefix(Self.recentsLimit))
         } else {
@@ -136,10 +141,11 @@ final class LauncherViewModel {
 
     // MARK: show / hide
 
-    func prepareForShow(mode: SummonMode, prefill: String? = nil, snapshot: Snapshot? = nil) {
+    func prepareForShow(mode: SummonMode, prefill: String? = nil, snapshot: Snapshot? = nil, preset: PanelPreset = .none) {
         presentationSnapshot = snapshot
         self.mode = mode
-        scope = .all
+        self.preset = preset
+        scope = preset == .claudeSwitch ? .claude : .all
         // Every summon starts fresh (or from the prefill), so ⌘Space ↵ always flips back.
         query = prefill ?? ""
         let needsAX = !AXIsProcessTrusted() || (Composition.windowsSource?.needsAccessibility ?? false)
@@ -220,7 +226,7 @@ final class LauncherViewModel {
             }
         case .openURL(let url):
             if !(item.kind == .web && item.id.source == .web) { registry.bump(item.id) }
-            NSWorkspace.shared.open(url)
+            ChromeIntegration.open(url, verb: row.verb, key: key, mode: mode)
         case .none:
             break
         }
@@ -230,7 +236,9 @@ final class LauncherViewModel {
         let bundleID: String? =
             switch plan {
             case .openURL(let url):
-                NSWorkspace.shared.urlForApplication(toOpen: url).flatMap { Bundle(url: $0)?.bundleIdentifier }
+                ChromeIntegration.routesToChrome(url, mode: mode)
+                    ? ChromeIntegration.bundleID
+                    : NSWorkspace.shared.urlForApplication(toOpen: url).flatMap { Bundle(url: $0)?.bundleIdentifier }
             default:
                 item.bundleID
                     ?? (item.kind == .session ? RecentsDedupe.claudeBundleID : nil)
@@ -253,7 +261,9 @@ final class LauncherViewModel {
 
     // MARK: labels
 
-    func verbLabel(_ row: ResultRow) -> String { ActionPlanner.label(row.verb) }
+    func verbLabel(_ row: ResultRow) -> String {
+        row.item.id.key == ClaudeModes.newSessionKey && row.item.id.source == .web ? "Start" : ActionPlanner.label(row.verb)
+    }
 
     /// The ⌘↵ hint, only when it does something different from ↵ for this row.
     func commandLabel(_ row: ResultRow) -> String? {

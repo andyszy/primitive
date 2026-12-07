@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import LightspeedAppLogic
 import LightspeedEngine
 
 struct KeyCombo: Hashable, CustomStringConvertible {
@@ -95,22 +96,38 @@ enum SpotlightShortcut {
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts")!
 }
 
-/// ⌘L / ⌘T while Google Chrome is frontmost, behind the `chromeTakeover` default (off by default).
-@MainActor
-final class ChromeTakeover {
-    static let defaultsKey = "chromeTakeover"
-    static let chromeBundleID = "com.google.Chrome"
+/// What a taken-over ⌘L / ⌘T asks for.
+enum TakeoverRequest {
+    case chromeAddressBar, chromeNewTab, claudeSwitch, claudeNewSession
+}
 
-    private let summon: (SummonMode) -> Void
+/// ⌘L / ⌘T while a listed app is frontmost (TakeoverApp.all), each behind its own switch
+/// (`takeover.<bundle id>`: Chrome off by default, Claude on). The two hotkeys are registered
+/// only while such an app is frontmost and released as soon as it isn't.
+@MainActor
+final class AppTakeover {
+    private let summon: (TakeoverRequest) -> Void
     private var ids: [UInt32] = []
+    private var commandLID: UInt32?
+    private var activeApp: TakeoverApp?
     private var observer: NSObjectProtocol?
 
-    init(summon: @escaping (SummonMode) -> Void) {
+    init(summon: @escaping (TakeoverRequest) -> Void) {
         self.summon = summon
-        UserDefaults.standard.register(defaults: [Self.defaultsKey: false])
+        var defaults: [String: Any] = [:]
+        for app in TakeoverApp.all { defaults[app.defaultsKey] = app.defaultOn }
+        // The earlier single switch for Chrome still counts if it was turned on.
+        if UserDefaults.standard.bool(forKey: "chromeTakeover") { defaults[TakeoverApp.chrome.defaultsKey] = true }
+        UserDefaults.standard.register(defaults: defaults)
     }
 
-    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.defaultsKey) }
+    func isEnabled(_ app: TakeoverApp) -> Bool { UserDefaults.standard.bool(forKey: app.defaultsKey) }
+
+    func setEnabled(_ app: TakeoverApp, _ on: Bool) {
+        UserDefaults.standard.set(on, forKey: app.defaultsKey)
+        Log.notice("takeover: \(app.name) \(on ? "on" : "off")")
+        evaluate(frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+    }
 
     func start() {
         observer = NSWorkspace.shared.notificationCenter.addObserver(
@@ -121,23 +138,71 @@ final class ChromeTakeover {
             MainActor.assumeIsolated { self?.evaluate(frontmostBundleID: bid) }
         }
         evaluate(frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
-        Log.notice("chrome takeover: \(isEnabled ? "enabled" : "disabled (defaults write dev.lightspeed.app chromeTakeover -bool true)")")
+        Log.notice("takeover: " + TakeoverApp.all.map { "\($0.name) \(isEnabled($0) ? "on" : "off")" }.joined(separator: ", "))
+    }
+
+    private func requests(for app: TakeoverApp) -> [(KeyCombo, TakeoverRequest)] {
+        switch app.kind {
+        case .chrome: [(.commandL, .chromeAddressBar), (.commandT, .chromeNewTab)]
+        case .claude: [(.commandL, .claudeSwitch), (.commandT, .claudeNewSession)]
+        }
     }
 
     private func evaluate(frontmostBundleID: String?) {
-        let want = isEnabled && frontmostBundleID == Self.chromeBundleID
-        if want, ids.isEmpty {
-            for (combo, mode) in [(KeyCombo.commandL, SummonMode.chromeAddressBar(currentURL: nil)), (.commandT, .chromeNewTab)] {
-                switch HotKeyCenter.shared.register(combo, action: { [weak self] in self?.summon(mode) }) {
-                case .success(let id): ids.append(id)
-                case .failure(let e): Log.error("chrome takeover: \(combo) failed: \(e)")
+        let want = TakeoverApp.app(for: frontmostBundleID).flatMap { isEnabled($0) ? $0 : nil }
+        guard want != activeApp else { return }
+        release()
+        guard let app = want else { return }
+        for (combo, request) in requests(for: app) {
+            switch HotKeyCenter.shared.register(combo, action: { [weak self] in self?.summon(request) }) {
+            case .success(let id):
+                ids.append(id)
+                if combo == .commandL { commandLID = id }
+            case .failure(let e): Log.error("takeover: \(combo) in \(app.name) failed: \(e)")
+            }
+        }
+        activeApp = app
+        Log.notice("takeover: ⌘L/⌘T registered (\(app.name) frontmost)")
+    }
+
+    private func release() {
+        guard !ids.isEmpty || activeApp != nil else { return }
+        ids.forEach { HotKeyCenter.shared.unregister($0) }
+        ids.removeAll()
+        commandLID = nil
+        if let app = activeApp { Log.notice("takeover: ⌘L/⌘T released (\(app.name))") }
+        activeApp = nil
+    }
+
+    /// ⌘L pressed while Lightspeed is already open from ⌘L in Chrome: let Chrome have it.
+    /// Releases our ⌘L, posts ONE synthetic ⌘L to Chrome's process (the only synthetic input in
+    /// the app), then takes ⌘L back after ~150 ms. Never used for Claude.
+    func passThroughCommandL() {
+        guard activeApp == .chrome,
+            let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: TakeoverApp.chrome.bundleID).first
+        else { return }
+        if let id = commandLID {
+            HotKeyCenter.shared.unregister(id)
+            ids.removeAll { $0 == id }
+            commandLID = nil
+        }
+        let src = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(kVK_ANSI_L), keyDown: down)
+            e?.flags = .maskCommand
+            e?.postToPid(chrome.processIdentifier)
+        }
+        Log.notice("takeover: ⌘L passed through to Chrome")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.activeApp == .chrome, self.commandLID == nil else { return }
+                if case .success(let id) = HotKeyCenter.shared.register(.commandL, action: { [weak self] in
+                    self?.summon(.chromeAddressBar)
+                }) {
+                    self.ids.append(id)
+                    self.commandLID = id
                 }
             }
-            Log.notice("chrome takeover: ⌘L/⌘T registered (Chrome frontmost)")
-        } else if !want, !ids.isEmpty {
-            ids.forEach { HotKeyCenter.shared.unregister($0) }
-            ids.removeAll()
-            Log.notice("chrome takeover: ⌘L/⌘T released")
         }
     }
 }

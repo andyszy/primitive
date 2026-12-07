@@ -52,11 +52,17 @@ struct IconView: View {
     let item: Item
     let selected: Bool
     @State private var image: NSImage?
+    @State private var favicon: NSImage?
 
     init(item: Item, selected: Bool) {
         self.item = item
         self.selected = selected
-        _image = State(initialValue: IconLoader.shared.cached(item.icon))
+        if case .favicon = item.icon {
+            _favicon = State(initialValue: FaviconLoader.shared.cached(item))
+            _image = State(initialValue: IconLoader.shared.cached(.bundleID(ChromeIntegration.bundleID)))
+        } else {
+            _image = State(initialValue: IconLoader.shared.cached(item.icon))
+        }
     }
 
     var body: some View {
@@ -67,8 +73,15 @@ struct IconView: View {
                     StatusDot(status: status, selected: selected).offset(x: 3, y: -3)
                 }
             }
-            .task(id: item.icon) {
-                if image == nil { image = await IconLoader.shared.load(item.icon) }
+            .task(id: item.id) {
+                if case .favicon = item.icon {
+                    if favicon == nil {
+                        favicon = await FaviconLoader.shared.load(item, faviconURL: ChromeIntegration.source?.faviconURL(for: item))
+                    }
+                    if favicon == nil, image == nil { image = await IconLoader.shared.load(.bundleID(ChromeIntegration.bundleID)) }
+                } else if image == nil {
+                    image = await IconLoader.shared.load(item.icon)
+                }
             }
     }
 
@@ -79,9 +92,16 @@ struct IconView: View {
                 .fill(symbolBackground)
                 .overlay(Image(systemName: name).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white))
         case .favicon:
-            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                .fill(Color.gray.opacity(0.55))
-                .overlay(Image(systemName: "globe").font(.system(size: 12, weight: .medium)).foregroundStyle(.white))
+            // The site's icon when we have it, else Chrome's. Never waits on a fetch.
+            if let favicon {
+                Image(nsImage: favicon).resizable().interpolation(.high)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .padding(2)
+            } else if let image {
+                Image(nsImage: image).resizable().interpolation(.high)
+            } else {
+                RoundedRectangle(cornerRadius: 6.5, style: .continuous).fill(Color.gray.opacity(0.25))
+            }
         case .bundleID, .appURL, .none:
             if let image {
                 Image(nsImage: image).resizable().interpolation(.high)

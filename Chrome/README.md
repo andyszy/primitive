@@ -5,8 +5,11 @@ switch to a tab when you pick it. It talks only to the Lightspeed app on this Ma
 
 ## Before you start
 
-Lightspeed has to be installed and open, with its Chrome connection turned on. That step puts a
-small file in Chrome's settings folder that tells Chrome how to reach Lightspeed.
+Lightspeed has to be installed and opened once. Each time it starts, it checks for a small file
+in Chrome's settings folder that tells Chrome how to reach Lightspeed, and writes it if it's
+missing or out of date. Nothing to turn on. The Lightspeed menu bar icon has **Chrome: not
+connected — Install Helper Extension…**, which opens these steps with a button that copies
+`chrome://extensions` and one that shows the extension folder in Finder.
 
 ## Add it to Chrome
 
@@ -32,8 +35,9 @@ Chrome, then start again at step 1.
 - The extension's options page (step 6) says **Connected to Lightspeed.**
 - If it says Lightspeed isn't running, open Lightspeed; it connects by itself within a few
   seconds.
-- If it says it isn't connected at all, Lightspeed's Chrome connection is off or the file from
-  "Before you start" is missing.
+- If it says it isn't connected at all, the file from "Before you start" is missing (for example
+  after **Remove Chrome Helper Registration** in the menu): quit and reopen Lightspeed.
+- The Lightspeed menu bar icon shows **Chrome: connected (N profiles)** once it works.
 
 Chrome may show a "Developer mode extensions" notice when it starts. That's normal for an
 extension loaded this way.

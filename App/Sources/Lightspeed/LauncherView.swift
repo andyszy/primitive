@@ -1,4 +1,5 @@
 import AppKit
+import LightspeedAppLogic
 import LightspeedCore
 import LightspeedEngine
 import SwiftUI
@@ -33,8 +34,8 @@ struct LauncherView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(.secondary)
-            if model.mode != .global {
-                Text(model.mode.isAddressBar ? "Current tab" : "New tab")
+            if model.mode != .global || model.preset.isNewSession {
+                Text(model.preset.isNewSession ? "New session" : model.mode.isAddressBar ? "Current tab" : "New tab")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -47,6 +48,7 @@ struct LauncherView: View {
     }
 
     private var placeholder: String {
+        if model.preset.isNewSession { return "New session: describe the task, or search" }
         if model.scope != .all { return "Search \(model.scope.title.lowercased())…" }
         return model.mode == .chromeNewTab ? "Search or type a URL" : "Search tabs, Claude, windows, apps, or type a URL"
     }
@@ -265,7 +267,7 @@ private struct RowView: View {
         case .app: "App"
         case .history: "History"
         case .bookmark: "Bookmark"
-        case .web: item.id.key == "ask" ? "Ask" : "Web"
+        case .web: item.id.key == "ask" ? "Ask" : item.id.key == ClaudeModes.newSessionKey ? "Claude" : "Web"
         }
     }
 

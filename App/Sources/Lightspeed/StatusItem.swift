@@ -1,16 +1,26 @@
 import AppKit
+import LightspeedAppLogic
 import ServiceManagement
 
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLogin), keyEquivalent: "")
+    private let chromeItem = NSMenuItem(title: "Chrome", action: nil, keyEquivalent: "")
+    private let removeChromeItem = NSMenuItem(title: "Remove Chrome Helper Registration", action: #selector(removeChromeRegistration), keyEquivalent: "")
+    private let takeoverItems: [(TakeoverApp, NSMenuItem)] = TakeoverApp.all.map {
+        ($0, NSMenuItem(title: "Take over ⌘L / ⌘T in \($0.name)", action: #selector(toggleTakeover(_:)), keyEquivalent: ""))
+    }
+    /// Set by the app delegate once the takeover is running.
+    var takeover: AppTakeover?
     private let onShow: () -> Void
     private let onGrantPermissions: () -> Void
+    private let onInstallChromeHelper: () -> Void
 
-    init(onShow: @escaping () -> Void, onGrantPermissions: @escaping () -> Void) {
+    init(onShow: @escaping () -> Void, onGrantPermissions: @escaping () -> Void, onInstallChromeHelper: @escaping () -> Void) {
         self.onShow = onShow
         self.onGrantPermissions = onGrantPermissions
+        self.onInstallChromeHelper = onInstallChromeHelper
         super.init()
         if let button = item.button {
             let image = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Lightspeed")
@@ -26,11 +36,28 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         grant.target = self
         let quit = NSMenuItem(title: "Quit Lightspeed", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
-        menu.items = [show, grant, loginItem, .separator(), quit]
+        chromeItem.target = self
+        removeChromeItem.target = self
+        for (_, item) in takeoverItems { item.target = self }
+        menu.items = [show, grant, loginItem, .separator()] + takeoverItems.map(\.1)
+            + [.separator(), chromeItem, removeChromeItem, .separator(), quit]
         item.menu = menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        for (app, item) in takeoverItems {
+            item.state = (takeover?.isEnabled(app) ?? false) ? .on : .off
+            item.isEnabled = takeover != nil
+        }
+        if let chrome = ChromeIntegration.source, chrome.isConnected {
+            let n = chrome.connectedProfiles.count
+            chromeItem.title = "Chrome: connected (\(n) profile\(n == 1 ? "" : "s"))"
+            chromeItem.action = nil
+        } else {
+            chromeItem.title = "Chrome: not connected — Install Helper Extension…"
+            chromeItem.action = #selector(installChromeHelper)
+        }
+        removeChromeItem.isHidden = !ChromeIntegration.registrationInstalled
         switch SMAppService.mainApp.status {
         case .enabled: loginItem.state = .on
         case .requiresApproval: loginItem.state = .mixed
@@ -46,6 +73,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func grantPermissions() {
         DispatchQueue.main.async { [onGrantPermissions] in onGrantPermissions() }
     }
+
+    @objc private func toggleTakeover(_ sender: NSMenuItem) {
+        guard let takeover, let app = takeoverItems.first(where: { $0.1 === sender })?.0 else { return }
+        takeover.setEnabled(app, !takeover.isEnabled(app))
+    }
+
+    @objc private func installChromeHelper() {
+        DispatchQueue.main.async { [onInstallChromeHelper] in onInstallChromeHelper() }
+    }
+
+    @objc private func removeChromeRegistration() { ChromeIntegration.removeRegistration() }
 
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp

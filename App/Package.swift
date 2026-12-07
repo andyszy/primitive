@@ -12,7 +12,7 @@ let package = Package(
         .package(path: "../Packages/LightspeedEngine"),
         .package(path: "../Packages/ClaudeSource"),
         .package(path: "../Packages/SystemSources"),
-        // ChromeSource: add `.package(path: "../Packages/ChromeSource")` here when it lands.
+        .package(path: "../Packages/ChromeSource"),
     ],
     targets: [
         .target(
@@ -31,6 +31,7 @@ let package = Package(
                 .product(name: "LightspeedEngine", package: "LightspeedEngine"),
                 .product(name: "ClaudeSource", package: "ClaudeSource"),
                 .product(name: "SystemSources", package: "SystemSources"),
+                .product(name: "ChromeSource", package: "ChromeSource"),
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

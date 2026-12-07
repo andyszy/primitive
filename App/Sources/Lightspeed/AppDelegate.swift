@@ -9,8 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: LauncherViewModel!
     private var panel: PanelController!
     private var statusItem: StatusItemController!
-    private var chromeTakeover: ChromeTakeover!
+    private var takeover: AppTakeover?
     private let permissionWindow = PermissionWindowController()
+    private let chromeHelperWindow = ChromeHelperWindowController()
     private static let requestPermissionsNote = Notification.Name("dev.lightspeed.app.requestPermissions")
 
     /// `--request-permissions`: open the one-shot permissions window at launch.
@@ -41,25 +42,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registry = SourceRegistry(sources: Composition.makeSources(demo: CommandLine.arguments.contains("--demo")))
         model = LauncherViewModel(registry: registry)
         panel = PanelController(model: model)
-        panel.presentationSnapshot = { [weak registry] in registry?.presentationSnapshot() }
+        panel.presentationSnapshot = { [weak registry] preset in
+            preset == .claudeSwitch ? registry?.claudeSwitchSnapshot() : registry?.presentationSnapshot()
+        }
         registry.onChange = { [weak model] in model?.catalogChanged() }
         registry.start()
 
         statusItem = StatusItemController(
             onShow: { [weak self] in self?.summon(.global, start: CACurrentMediaTime()) },
-            onGrantPermissions: { [weak self] in self?.permissionWindow.show() })
+            onGrantPermissions: { [weak self] in self?.permissionWindow.show() },
+            onInstallChromeHelper: { [weak self] in self?.chromeHelperWindow.show() })
         DistributedNotificationCenter.default().addObserver(
             forName: Self.requestPermissionsNote, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.permissionWindow.show() } }
 
+        ChromeIntegration.installRegistrationIfNeeded()
         Permissions.logStatus()
         model.accessibilityNeeded = Permissions.accessibility != .granted
 
         // A --show-once run must not compete with a normal running copy for the hotkeys.
         if !isDebugRun {
             registerGlobalHotkey()
-            chromeTakeover = ChromeTakeover { [weak self] mode in self?.summon(mode, start: CACurrentMediaTime()) }
-            chromeTakeover.start()
+            let takeover = AppTakeover { [weak self] request in
+                let start = CACurrentMediaTime()
+                switch request {
+                case .chromeAddressBar: self?.summon(.chromeAddressBar(currentURL: nil), start: start)
+                case .chromeNewTab: self?.summon(.chromeNewTab, start: start)
+                case .claudeSwitch: self?.summon(.global, preset: .claudeSwitch, start: start)
+                case .claudeNewSession: self?.summon(.global, preset: .claudeNewSession(folder: nil), start: start)
+                }
+            }
+            takeover.start()
+            self.takeover = takeover
+            statusItem.takeover = takeover
         }
 
         if showOnce { runShowOnce() }
@@ -99,16 +114,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Hotkey entry point. `start` is taken at handler entry for the latency measurement.
-    private func summon(_ mode: SummonMode, start: CFTimeInterval) {
-        if panel.isVisible {
-            // Same hotkey again toggles off. ⌘L twice should pass through to Chrome's own
-            // address bar; for now it just closes Lightspeed (see open issues).
+    private func summon(_ mode: SummonMode, preset: PanelPreset = .none, start: CFTimeInterval) {
+        if panel.isVisible, preset.isClaude || model.preset.isClaude {
+            // ⌘L / ⌘T in Claude again while open in that mode: just hide (no pass-through).
+            if preset.isNewSession == model.preset.isNewSession, preset.isClaude, model.preset.isClaude {
+                panel.hide()
+                return
+            }
+            if !preset.isClaude, mode == .global {
+                panel.hide()
+                return
+            }
+        } else if panel.isVisible {
+            // ⌘L again while open from ⌘L: hide, and Chrome's own address bar gets the ⌘L.
+            if mode.isAddressBar, model.mode.isAddressBar {
+                panel.hide()
+                takeover?.passThroughCommandL()
+                return
+            }
+            // Same hotkey again toggles off.
             if mode.sameKind(as: model.mode) || mode == .global {
                 panel.hide()
                 return
             }
         }
-        panel.show(mode: mode, start: start)
+        if mode.isAddressBar, let chrome = ChromeIntegration.source {
+            // ⌘L: start from the current tab's URL (pushed state with the extension; one
+            // AppleScript call without it).
+            Task { @MainActor in
+                let tab = await chrome.currentTab()
+                self.panel.show(mode: .chromeAddressBar(currentURL: tab?.url), prefill: tab?.url.absoluteString, start: start)
+            }
+            return
+        }
+        if case .claudeNewSession = preset {
+            panel.show(mode: mode, preset: .claudeNewSession(folder: registry.newSessionFolder()), start: start)
+            return
+        }
+        panel.show(mode: mode, preset: preset, start: start)
     }
 
     // MARK: debug
@@ -145,14 +188,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Chrome counts only: no titles, URLs or profile names.
+    private func reportChrome() async {
+        guard let chrome = ChromeIntegration.source else { return }
+        let d = await chrome.diagnostics()
+        let profiles = chrome.connectedProfiles
+        var lines = [
+            "chrome: \(profiles.isEmpty ? "tabs from AppleScript (no extension connected)" : "tabs from the extension"), connected profiles=\(profiles.count), registration present=\(ChromeIntegration.registrationInstalled)",
+            "chrome: totals tabs=\(d.tabs) appleScriptTabs=\(d.appleScriptTabs) history=\(d.history) bookmarks=\(d.bookmarks)"
+                + (d.lastAppleScriptMillis.map { String(format: ", AppleScript read %.0f ms", $0) } ?? "")
+                + (d.appleScriptError != nil ? ", AppleScript error" : "") + (d.listenError != nil ? ", socket listen error" : ""),
+        ]
+        for (i, p) in profiles.enumerated() {
+            lines.append("chrome: profile \(i + 1): tabs=\(p.tabCount) history=\(p.historyCount) bookmarks=\(p.bookmarkCount)")
+        }
+        let items = registry.items(of: .chrome)
+        let snap = registry.snapshot
+        let recents = RecentsDedupe.apply(search(Query(text: "", now: Date()), in: snap), hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
+        let chromeWindowRows = recents.rows.filter { $0.item.kind == .window && $0.item.bundleID == ChromeIntegration.bundleID }.count
+        let chromeWindows = registry.items(of: .windows).filter { $0.bundleID == ChromeIntegration.bundleID }.count
+        lines.append("chrome: items tab=\(items.filter { $0.kind == .tab }.count) history=\(items.filter { $0.kind == .history }.count) bookmark=\(items.filter { $0.kind == .bookmark }.count); Chrome windows=\(chromeWindows), Chrome window rows in recents=\(chromeWindowRows) (hasTabs=\(registry.hasTabs))")
+        for l in lines {
+            print("[show-once] " + l)
+            Log.notice("show-once: " + l)
+        }
+    }
+
     private func runShowOnce() {
         Task { @MainActor in
             // Let every source publish once (cold Claude load, app scan), then let the
             // off-main Snapshot build land.
             let deadline = Date().addingTimeInterval(8)
             while !registry.allSourcesPublished, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            // Chrome without the extension: one AppleScript read, as a show would trigger.
+            if let chrome = ChromeIntegration.source, !chrome.isConnected { await chrome.refreshNow() }
             try? await Task.sleep(for: .milliseconds(400))
             reportCounts()
+            await reportChrome()
             for i in 0..<4 {
                 panel.show(mode: .global, start: CACurrentMediaTime(), takeKey: false)
                 let snapshot = i == 0 ? ProcessInfo.processInfo.environment["LIGHTSPEED_SNAPSHOT"] : nil

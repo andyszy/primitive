@@ -1,5 +1,7 @@
 import AppKit
+import ChromeSource
 import ClaudeSource
+import LightspeedAppLogic
 import LightspeedCore
 import LightspeedEngine
 import SystemSources
@@ -12,19 +14,20 @@ import SystemSources
 enum Composition {
     /// The windows source, kept so the UI can ask whether it needs Accessibility.
     nonisolated(unsafe) static var windowsSource: WindowsSource?
+    /// The Chrome source, kept for summon modes, tab routing, favicons and the menu status.
+    nonisolated(unsafe) static var chromeSource: ChromeSource?
 
     static func makeSources(demo: Bool) -> [any Source] {
         if demo { return [DemoSource()] }
         let windows = WindowsSource()
         windowsSource = windows
+        let chrome = ChromeSource()
+        chromeSource = chrome
         return [
             ClaudeSource(),  // .standard config
             AppsSource(),
             windows,
-            // >>> ChromeSource goes here when Packages/ChromeSource lands:
-            //       1. add `.package(path: "../Packages/ChromeSource")` and its product in App/Package.swift
-            //       2. `import ChromeSource` above and add `ChromeSource()` to this list
-            //     Its tab/history/bookmark items then flow through the same registry and engine.
+            chrome,  // tabs, history, bookmarks (extension), AppleScript tabs as a fallback
         ]
     }
 }
@@ -241,6 +244,29 @@ final class SourceRegistry {
     }
 
     func items(of id: SourceID) -> [Item] { latest[id] ?? [] }
+
+    /// The Claude session in front: matched by the frontmost Claude window's title (exact), else
+    /// the most recently active session (not exact).
+    func currentClaudeSession() -> (item: Item, exact: Bool)? {
+        let claude = TakeoverApp.claude.bundleID
+        let title = latest[.windows]?.filter { $0.bundleID == claude }
+            .max(by: { ($0.lastUsed ?? .distantPast) < ($1.lastUsed ?? .distantPast) })?.title
+        let sessions = (latest[.claude] ?? []).filter { $0.kind == .session }
+        return ClaudeModes.currentSession(windowTitle: title, sessions: sessions)
+    }
+
+    /// ⌘L in Claude: the MRU with the current session first, so the engine puts it on row 0
+    /// and selects the previous session. Bumps nothing.
+    func claudeSwitchSnapshot() -> Snapshot? {
+        guard let cur = currentClaudeSession()?.item.id else { return nil }
+        return Snapshot(items: snapshot.items, mru: [cur] + snapshot.mru.filter { $0 != cur })
+    }
+
+    /// ⌘T in Claude: the project folder, only when we know which session is in front.
+    func newSessionFolder() -> String? {
+        guard let (item, exact) = currentClaudeSession(), exact else { return nil }
+        return ClaudeModes.folder(of: item)
+    }
 
     // MARK: private
 
