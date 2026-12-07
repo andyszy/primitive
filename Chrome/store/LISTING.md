@@ -45,7 +45,7 @@ Remove the extension any time from chrome://extensions and Primitive goes back t
 
 **Visibility:** Unlisted for the beta (Distribution tab, Visibility: Unlisted). Only people with the link can install it. Switch to Public later if wanted.
 
-**Privacy policy URL:** https://primitive.example/privacy (placeholder; replace with the real address of `site/privacy.html` once the site is live)
+**Privacy policy URL:** https://useprimitive.com/privacy
 
 **Graphics still to supply in the dashboard:** at least one 1280x800 (or 640x400) screenshot, and a 440x280 small promo tile. The 128x128 icon comes from the package (`icons/icon128.png`).
 
@@ -105,10 +105,10 @@ Tick all three certifications:
 Primitive Helper does nothing on its own. It is the Chrome half of Primitive, a free launcher for macOS, and it needs that app running on the same Mac. Everything it sends goes to the app over Chrome native messaging (host name: com.useprimitive.chrome). It makes no network requests.
 
 To test:
-1. Download and open the free Primitive app: https://github.com/andyszy/primitive
+1. Download and open the free Primitive app: https://useprimitive.com/download
 2. Open Primitive once. It installs the small native messaging host file that lets Chrome reach it.
 3. Install this extension and open its options page. It should say "Connected to Primitive."
-4. Open Primitive's search window (its menu bar icon shows "Chrome: connected"), type part of an open tab's title and press Return. Chrome switches to that tab.
+4. Press Command-Space to open Primitive's search box, type part of an open tab's title and press Return. Chrome switches to that tab.
 
 Without the Mac app, the options page says "Not connected to Primitive", which is expected, and the extension sends nothing.
 

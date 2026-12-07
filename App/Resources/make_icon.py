@@ -426,10 +426,29 @@ def build_icns(key, out):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def build_chrome(key):
+CHROME_GLYPH = hexrgb("F04A00")  # the site's international orange
+
+
+def render_glyph(size, rgb, fill_frac):
+    """A bare coloured aleph on transparent, `size` px square, no container."""
+    height = size * fill_frac
+    weight = 0.16 if size <= 18 else 0.14
+    glyph = Shape(glyph_polys(size / 2, size / 2, height, weight))
+    out = bytearray(size * size * 4)
+    for py in range(size):
+        for px in range(size):
+            a = clamp01(0.5 - glyph.dist(px + 0.5, py + 0.5))
+            i = (py * size + px) * 4
+            out[i:i + 4] = bytes((*rgb, round(255 * a)))
+    return out
+
+
+def build_chrome(key=None):
+    """The Chrome helper's icons: the bare aleph, so it sits quietly in Chrome's toolbar.
+    The 128 px one keeps Chrome Web Store's suggested 16 px margin."""
     for s in (16, 32, 48, 128):
         path = os.path.join(CHROME_ICONS, f"icon{s}.png")
-        write_png(path, s, s, render(s, key, full_bleed=True))
+        write_png(path, s, s, render_glyph(s, CHROME_GLYPH, 0.72 if s == 128 else 0.88))
         print(path)
 
 

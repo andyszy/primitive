@@ -68,7 +68,10 @@ function makeChrome() {
       reload() { this.reloaded++; },
       onStartup: ev(),
       onInstalled: ev(),
+      optionsOpened: 0,
+      openOptionsPage() { this.optionsOpened++; },
     },
+    action: { onClicked: ev() },
     extension: { isAllowedIncognitoAccess: async () => state.incognitoAllowed },
     storage: {
       local: {
@@ -242,6 +245,11 @@ async function test(name, fn) {
   await test('alarms: 30 s keepalive and 10 min history refresh', async () => {
     assert.deepEqual(chrome.alarms.created['primitive-keepalive'], { periodInMinutes: 0.5 });
     assert.deepEqual(chrome.alarms.created['primitive-history'], { periodInMinutes: 10 });
+  });
+
+  await test('clicking the toolbar icon opens the options page', async () => {
+    chrome.action.onClicked.fire({});
+    assert.equal(chrome.runtime.optionsOpened, 1);
   });
 
   await test('tab events are debounced into one snapshot', async () => {

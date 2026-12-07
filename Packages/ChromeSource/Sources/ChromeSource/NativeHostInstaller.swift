@@ -12,7 +12,7 @@ public enum NativeHostInstaller {
     /// The unpacked (developer) extension. Fixed by the `key` in Chrome/extension/manifest.json.
     public static let extensionID = "oacjclaoelpmehgfcnoiagjalkjkciib"
     /// The Chrome Web Store listing's ID. Replace the placeholder once the listing exists.
-    public static let storeExtensionID = "STORE_ID_TBD"
+    public static let storeExtensionID = "phailjnlfbomocbdadcihdkegapcnheg"
     static let storeIDPlaceholder = "STORE_ID_TBD"
     /// Every extension allowed to talk to the host: the place to add or remove an ID.
     public static var allowedExtensionIDs: [String] {

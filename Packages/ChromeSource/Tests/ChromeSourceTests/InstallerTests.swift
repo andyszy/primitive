@@ -7,7 +7,8 @@ import Testing
     static let expected = """
         {
           "allowed_origins" : [
-            "chrome-extension://oacjclaoelpmehgfcnoiagjalkjkciib/"
+            "chrome-extension://oacjclaoelpmehgfcnoiagjalkjkciib/",
+            "chrome-extension://phailjnlfbomocbdadcihdkegapcnheg/"
           ],
           "description" : "Primitive launcher bridge",
           "name" : "com.useprimitive.chrome",

@@ -15,7 +15,9 @@ cp privacy.html aleph-mark-64.png aleph-mark-256.png public/
 DIST=../App/dist
 DMG=$(ls -t "$DIST"/Primitive-*.dmg 2>/dev/null | head -1 || true)
 [[ -n "$DMG" && -f "$DIST/appcast.xml" ]] || { echo "No DMG or appcast.xml in App/dist; run App/release.sh first" >&2; exit 1; }
-cp "$DMG" "$DIST/appcast.xml" public/
+# Every DMG and delta the feed names, so Sparkle can use deltas and older links still work.
+cp "$DIST"/Primitive-*.dmg "$DIST/appcast.xml" public/
+setopt local_options null_glob; for f in "$DIST"/*.delta; do cp "$f" public/; done
 DMG_NAME=${DMG:t}
 
 # The Chrome helper as an unpacked folder, until the Web Store listing is live.

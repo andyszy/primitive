@@ -491,3 +491,7 @@ async function init() {
 }
 
 init();
+
+// The toolbar icon (in Chrome's extensions menu, unpinned by default) opens the
+// options page, which shows whether Primitive is connected.
+chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
