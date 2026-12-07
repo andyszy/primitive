@@ -49,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !isDebugRun { Updater.shared.start() }
         registry = SourceRegistry(sources: Composition.makeSources(demo: CommandLine.arguments.contains("--demo")))
         model = LauncherViewModel(registry: registry)
+        // Debug runs and the self-test remember picks only in memory.
+        model.picks = PickStore(file: isDebugRun ? nil : PickStore.defaultURL)
         panel = PanelController(model: model)
         panel.presentationSnapshot = { [weak registry] preset in
             preset == .claudeSwitch ? registry?.claudeSwitchSnapshot() : registry?.presentationSnapshot()
@@ -124,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         Browser.shared.prepareForTermination()
+        model?.picks.saveNow()
         control?.stop()
         registry?.stop()
     }

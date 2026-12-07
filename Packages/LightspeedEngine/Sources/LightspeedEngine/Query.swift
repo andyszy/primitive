@@ -56,6 +56,8 @@ public struct Query: Hashable, Sendable {
     public var maxRows: Int
     /// The app the panel was summoned over, for the `.thisApp` scope.
     public var appBundleID: String?
+    /// What the user picked before for this exact text (from `PickMemory.scores`).
+    public var learned: LearnedScores
 
     public static let defaultMaxRows = 50
     /// With an empty query, items used within this window count as "recently used".
@@ -67,9 +69,11 @@ public struct Query: Hashable, Sendable {
         mode: SummonMode = .global,
         now: Date,
         maxRows: Int = Query.defaultMaxRows,
-        appBundleID: String? = nil
+        appBundleID: String? = nil,
+        learned: LearnedScores = .none
     ) {
         self.appBundleID = appBundleID
+        self.learned = learned
         self.text = text
         self.scope = scope
         self.mode = mode

@@ -117,6 +117,26 @@ import Testing
         #expect(history[0].lastUsed == Date(timeIntervalSince1970: 0.9))
     }
 
+    @Test func visitCountsAreSummedOverProfilesAndCarriedByTabs() {
+        var s = twoProfiles()
+        s.apply(
+            .history(profileInstanceId: "work", profileLabel: nil, items: [
+                ChromeHistoryEntry(title: "Docs", url: "https://docs.example.com/a", lastVisitTime: 500, visitCount: 40, typedCount: 9),
+                ChromeHistoryEntry(title: "Shared", url: "https://shared.example.com/", lastVisitTime: 100, visitCount: 3, typedCount: 1),
+            ]), connection: 10)
+        s.apply(
+            .history(profileInstanceId: "home", profileLabel: nil, items: [
+                ChromeHistoryEntry(title: "Shared", url: "https://shared.example.com/", lastVisitTime: 900, visitCount: 5, typedCount: 2)
+            ]), connection: 11)
+        let items = ChromeItemMapper.items(from: s)
+        let shared = items.first { $0.kind == .history && $0.url?.host() == "shared.example.com" }
+        #expect(shared?.visitCount == 8 && shared?.typedCount == 3)
+        let docsTab = items.first { $0.kind == .tab && $0.url?.host() == "docs.example.com" }
+        #expect(docsTab?.visitCount == 40 && docsTab?.typedCount == 9)
+        let mailTab = items.first { $0.kind == .tab && $0.url?.host() == "mail.example.com" }
+        #expect(mailTab?.visitCount == nil)
+    }
+
     @Test func historyIsCapped() {
         var s = ChromeState()
         let many = (0..<3500).map { ("t\($0)", "https://h.test/\($0)", Double($0)) }

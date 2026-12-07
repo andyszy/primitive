@@ -82,6 +82,9 @@ public struct Item: Identifiable, Hashable, Sendable, Codable {
     public var icon: ItemIcon
     /// Bundle id of the app that owns this item (a window's app, the app itself), when known.
     public var bundleID: String?
+    /// For pages: how often the browser says the user visited this URL, and how often they typed it.
+    public var visitCount: Int?
+    public var typedCount: Int?
 
     public init(
         id: ItemID,
@@ -97,7 +100,9 @@ public struct Item: Identifiable, Hashable, Sendable, Codable {
         status: ItemStatus? = nil,
         isOpen: Bool = false,
         icon: ItemIcon = .none,
-        bundleID: String? = nil
+        bundleID: String? = nil,
+        visitCount: Int? = nil,
+        typedCount: Int? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -113,5 +118,7 @@ public struct Item: Identifiable, Hashable, Sendable, Codable {
         self.isOpen = isOpen
         self.icon = icon
         self.bundleID = bundleID
+        self.visitCount = visitCount
+        self.typedCount = typedCount
     }
 }
