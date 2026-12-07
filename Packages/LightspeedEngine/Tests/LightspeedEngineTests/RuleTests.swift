@@ -315,7 +315,8 @@ import Testing
     }
 
     @Test func typingAnAddressListsTheOpenTabsOnItFirst() {
-        for mode in [SummonMode.global, .chromeNewTab] {
+        let elsewhere = URL(string: "https://news.ycombinator.com/")!
+        for mode in [SummonMode.global, .chromeNewTab, .chromeAddressBar(currentURL: elsewhere)] {
             let r = run("gmail.com", f.snapshot, mode: mode)
             // Both Gmail tabs (on mail.google.com, where gmail.com redirects), most recent first,
             // then the "Open …" row, then everything else.
