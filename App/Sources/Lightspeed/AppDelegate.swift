@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var takeover: AppTakeover?
     private let permissionWindow = PermissionWindowController()
     private let chromeHelperWindow = ChromeHelperWindowController()
+    private lazy var settingsWindow = SettingsWindowController(
+        onInstallChromeHelper: { [weak self] in self?.chromeHelperWindow.show() })
     private static let requestPermissionsNote = Notification.Name("dev.lightspeed.app.requestPermissions")
 
     /// `--request-permissions`: open the one-shot permissions window at launch.
@@ -45,7 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Log.notice("launch pid=\(ProcessInfo.processInfo.processIdentifier) bundle=\(Bundle.main.bundlePath)")
 
-        Browser.shared.persistsSession = !isDebugRun
+        // The built-in browser is experimental: release builds neither reopen nor save its pages.
+        Browser.shared.persistsSession = !isDebugRun && BuildInfo.isDev
         if !isDebugRun { Updater.shared.start() }
         registry = SourceRegistry(sources: Composition.makeSources(demo: CommandLine.arguments.contains("--demo")))
         model = LauncherViewModel(registry: registry)
@@ -54,6 +57,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preset == .claudeSwitch ? registry?.claudeSwitchSnapshot() : registry?.presentationSnapshot()
         }
         registry.onChange = { [weak model] in model?.catalogChanged() }
+        panel.panel.onSettings = { [weak self] in
+            self?.panel.hide()
+            self?.settingsWindow.show()
+        }
         registry.start()
         Browser.shared.onFocus = { [weak registry] id in registry?.bump(id) }
         Browser.shared.onSummon = { [weak self] what, page in self?.summon(from: page, what) }
@@ -61,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = StatusItemController(
             onShow: { [weak self] in self?.summon(.global, start: CACurrentMediaTime()) },
+            onSettings: { [weak self] in self?.settingsWindow.show() },
             onGrantPermissions: { [weak self] in self?.permissionWindow.show() },
             onInstallChromeHelper: { [weak self] in self?.chromeHelperWindow.show() })
         DistributedNotificationCenter.default().addObserver(
@@ -89,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             takeover.start()
             self.takeover = takeover
-            statusItem.takeover = takeover
+            settingsWindow.model.takeover = takeover
             let commands = ControlCommands(
                 findItem: { [weak self] id in self?.registry.items(of: .chrome).first { $0.id == id } },
                 itemsOf: { [weak self] source in self?.registry.items(of: source) ?? [] },

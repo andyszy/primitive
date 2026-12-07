@@ -18,9 +18,13 @@ import WebKit
 final class Browser {
     static let shared = Browser()
 
-    /// `browser.engine`: where pages chosen in the panel open. Read on every use.
+    /// `browser.engine`: where pages chosen in the panel open. Read on every use. Always Chrome
+    /// outside developer builds (BuildInfo.isDev), whatever is stored.
     static var engine: BrowserEngine {
-        get { BrowserEngine(defaultsValue: UserDefaults.standard.string(forKey: BrowserEngine.defaultsKey)) }
+        get {
+            BrowserEngine(defaultsValue: UserDefaults.standard.string(forKey: BrowserEngine.defaultsKey),
+                          builtInAllowed: BuildInfo.isDev)
+        }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: BrowserEngine.defaultsKey) }
     }
 

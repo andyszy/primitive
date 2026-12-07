@@ -23,6 +23,12 @@ import Testing
         #expect(BrowserEngine(defaultsValue: "lightspeed") == .lightspeed)
     }
 
+    @Test func releaseBuildsAlwaysUseChrome() {
+        #expect(BrowserEngine(defaultsValue: "lightspeed", builtInAllowed: false) == .chrome)
+        #expect(BrowserEngine(defaultsValue: nil, builtInAllowed: false) == .chrome)
+        #expect(BrowserEngine(defaultsValue: "lightspeed", builtInAllowed: true) == .lightspeed)
+    }
+
     // MARK: engine = chrome: exactly the old behaviour
 
     @Test func chromeEngineMatchesTheOldRouting() {
