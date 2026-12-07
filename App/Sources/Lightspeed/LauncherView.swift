@@ -328,6 +328,12 @@ private struct RowView: View {
         case .app: "App"
         case .history: "History"
         case .bookmark: "Bookmark"
+        case .document:
+            switch item.id.source.rawValue {
+            case "obsidian", "notes": "Note"
+            case "notion": "Page"
+            default: "Project"
+            }
         case .web: item.id.key == "ask" ? "Ask" : item.id.key == ClaudeModes.newSessionKey ? "Claude" : "Web"
         }
     }
@@ -396,7 +402,7 @@ private struct TargetCard: View {
 
     private var line: String {
         switch item.kind {
-        case .tab: item.url?.absoluteString ?? "Chrome tab"
+        case .tab: item.url?.absoluteString ?? item.subtitle ?? "Tab"
         case .window: "\(item.subtitle ?? "App") · window"
         case .app: "App" + (item.bundleID.map { " · \($0)" } ?? "")
         case .session: item.subtitle.map { "Claude session · \($0)" } ?? "Claude session"

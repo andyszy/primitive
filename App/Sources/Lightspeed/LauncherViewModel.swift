@@ -45,6 +45,9 @@ final class LauncherViewModel {
     @ObservationIgnored var measuredContentHeight: CGFloat = 0
     @ObservationIgnored var measuredFooterFrame: CGRect = .zero
 
+    /// Sources that can't watch their apps (Safari, Terminal, Notes…) re-read now.
+    func refreshSourcesOnShow() { registry.refreshOnShow() }
+
     init(registry: SourceRegistry) {
         self.registry = registry
     }
@@ -170,7 +173,7 @@ final class LauncherViewModel {
                   appBundleID: thisApp?.bundleID),
             in: snapshot)
         if empty, scope == .all, !preset.isNewSession {
-            result = RecentsDedupe.apply(result, hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
+            result = RecentsDedupe.apply(result, tabApps: registry.tabApps, hasSessions: registry.hasSessions)
         }
         if case .claudeNewSession(let folder) = preset, scope == .all {
             result = ClaudeModes.newSessionResults(result, text: query, folder: folder)

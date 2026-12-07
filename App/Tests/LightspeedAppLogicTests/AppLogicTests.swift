@@ -72,7 +72,7 @@ private func row(_ i: Item, _ verb: Verb = .switchTo) -> ResultRow {
 
     @Test func appHiddenWhenItsWindowIsListed() {
         let r = Results(rows: [row(xcodeWindow), row(xcodeApp), row(safariApp)], counts: [:], selectedIndex: 1)
-        let out = RecentsDedupe.apply(r, hasTabs: false, hasSessions: false)
+        let out = RecentsDedupe.apply(r, tabApps: [], hasSessions: false)
         #expect(ids(out) == ["1:1", "safari"])
     }
 
@@ -80,24 +80,60 @@ private func row(_ i: Item, _ verb: Verb = .switchTo) -> ResultRow {
         // Xcode and Safari hold the two flip rows, which are never hidden.
         let r = Results(rows: [row(xcodeWindow), row(safariApp), row(chromeWindow), row(claudeWindow), row(chromeApp)], counts: [:], selectedIndex: 0)
         // No tabs or sessions: windows stay, so the Chrome app row goes.
-        #expect(ids(RecentsDedupe.apply(r, hasTabs: false, hasSessions: false)) == ["1:1", "safari", "2:2", "3:3"])
+        #expect(ids(RecentsDedupe.apply(r, tabApps: [], hasSessions: false)) == ["1:1", "safari", "2:2", "3:3"])
         // Tabs exist: the Chrome window goes, and with it no longer listed, the app row stays.
-        #expect(ids(RecentsDedupe.apply(r, hasTabs: true, hasSessions: false)) == ["1:1", "safari", "3:3", "chrome"])
+        #expect(ids(RecentsDedupe.apply(r, tabApps: [RecentsDedupe.chromeBundleID], hasSessions: false)) == ["1:1", "safari", "3:3", "chrome"])
         // Sessions exist: the Claude window goes.
-        #expect(ids(RecentsDedupe.apply(r, hasTabs: true, hasSessions: true)) == ["1:1", "safari", "chrome"])
+        #expect(ids(RecentsDedupe.apply(r, tabApps: [RecentsDedupe.chromeBundleID], hasSessions: true)) == ["1:1", "safari", "chrome"])
     }
 
     @Test func flipRowsAreNeverHidden() {
         // You were just in Claude: its window is the flip-back target and must stay.
         let r = Results(rows: [row(xcodeWindow), row(claudeWindow), row(safariApp), row(chromeWindow)], counts: [:], selectedIndex: 1)
-        let out = RecentsDedupe.apply(r, hasTabs: true, hasSessions: true)
+        let out = RecentsDedupe.apply(r, tabApps: [RecentsDedupe.chromeBundleID], hasSessions: true)
         #expect(ids(out) == ["1:1", "3:3", "safari"])
         #expect(out.selectedRow?.item.id == claudeWindow.id)
     }
 
     @Test func selectionFollowsTheSameRow() {
         let r = Results(rows: [row(xcodeApp), row(xcodeWindow), row(safariApp)], counts: [:], selectedIndex: 2)
-        let out = RecentsDedupe.apply(r, hasTabs: false, hasSessions: false)
+        let out = RecentsDedupe.apply(r, tabApps: [], hasSessions: false)
         #expect(out.selectedRow?.item.id == safariApp.id)
+    }
+}
+
+@Suite struct OpenDocumentsTests {
+    static let code = "com.microsoft.VSCode"
+
+    func window(_ title: String, _ bundleID: String = code) -> Item {
+        Item(id: ItemID(source: .windows, key: "w:" + title), kind: .window, title: title, isOpen: true, bundleID: bundleID)
+    }
+
+    func folder(_ title: String, _ bundleID: String = code) -> Item {
+        Item(id: ItemID(source: "vscode", key: "/code/" + title), kind: .document, title: title, subtitle: "~/code",
+             keywords: ["vscode"], bundleID: bundleID)
+    }
+
+    @Test func anOpenFolderFoldsIntoItsWindow() {
+        let items = [window("main.swift — lightspeed"), folder("lightspeed"), folder("rabbithole"),
+                     window("notes — lightspeed", "com.apple.TextEdit")]
+        let out = OpenDocuments.merge(items)
+        #expect(out.map(\.id.key) == ["w:main.swift — lightspeed", "/code/rabbithole", "w:notes — lightspeed"])
+        #expect(out[0].keywords.contains("~/code") && out[0].keywords.contains("lightspeed"))
+        #expect(out[2].keywords.isEmpty)  // another app's window is untouched
+    }
+
+    @Test func workspacesAndOneWindowPerFolder() {
+        let out = OpenDocuments.merge([window("app (Workspace)"), folder("app"), folder("app")])
+        #expect(out.map(\.kind) == [.window, .document])  // the second "app" has no window left
+        #expect(OpenDocuments.merge([folder("x")]).count == 1)
+    }
+
+    @Test func otherBrowsersTabsHideTheirWindowRows() {
+        let arcWindow = item(.windows, "9:9", .window, bundleID: "company.thebrowser.Browser")
+        let xcode = item(.windows, "1:1", .window, bundleID: "com.apple.dt.Xcode")
+        let safari = item(.apps, "safari", .app, bundleID: "com.apple.Safari")
+        let r = Results(rows: [row(xcode), row(safari), row(arcWindow)], counts: [:], selectedIndex: 0)
+        #expect(RecentsDedupe.apply(r, tabApps: ["company.thebrowser.Browser"], hasSessions: false).rows.count == 2)
     }
 }

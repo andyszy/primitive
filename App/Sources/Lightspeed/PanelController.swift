@@ -277,6 +277,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         displayLink = nil
         // AppleScript tab read (no extension) once the first frame is up, off the show's path.
         ChromeIntegration.refreshOnShow()
+        model.refreshSourcesOnShow()
         guard let start = showStart else { return }
         showStart = nil
         let ms = (CACurrentMediaTime() - start) * 1000

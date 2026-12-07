@@ -84,17 +84,23 @@ actor ControlCommands {
     /// For `close-test`: a source's current items, and the ⌘⌫ close path.
     private let itemsOf: @MainActor @Sendable (SourceID) -> [Item]
     private let closeItem: @MainActor @Sendable (Item) async throws -> Void
+    private let performItem: @MainActor @Sendable (ActionKind, Item) async throws -> Void
+    private let refresh: @MainActor @Sendable () -> Void
     /// Pages `browser open` opened in this run (the only pages `close-test page` may close).
     private var openedPages: [String] = []
 
     init(
         findItem: @escaping @MainActor @Sendable (ItemID) -> Item?,
         itemsOf: @escaping @MainActor @Sendable (SourceID) -> [Item] = { _ in [] },
-        closeItem: @escaping @MainActor @Sendable (Item) async throws -> Void = { _ in }
+        closeItem: @escaping @MainActor @Sendable (Item) async throws -> Void = { _ in },
+        performItem: @escaping @MainActor @Sendable (ActionKind, Item) async throws -> Void = { _, _ in },
+        refresh: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.findItem = findItem
         self.itemsOf = itemsOf
         self.closeItem = closeItem
+        self.performItem = performItem
+        self.refresh = refresh
     }
 
     /// `close-test chrome <tabId> | page | finder-window`: runs the ⌘⌫ close on a test item
@@ -113,8 +119,16 @@ actor ControlCommands {
         case ("finder-window", 1):
             // Only a Finder window on a folder named lightspeed-close-test*.
             target = await itemsOf(.windows).first { $0.bundleID == "com.apple.finder" && $0.title.hasPrefix("lightspeed-close-test") }
+        case ("safari", 1):
+            // Only a Safari tab on a URL that carries lightspeed-close-test (one you opened for this).
+            target = await itemsOf("safari").first { $0.url?.absoluteString.contains("lightspeed-close-test") == true }
+        case ("terminal", 1), ("iterm", 1), ("ghostty", 1):
+            // Only a terminal tab whose working directory is a folder named lightspeed-close-test*.
+            target = await itemsOf(SourceID(rawValue: rest[0])).first {
+                $0.keywords.contains { $0.hasPrefix("lightspeed-close-test") } || $0.title.contains("lightspeed-close-test")
+            }
         default:
-            return "error: usage: close-test chrome <tabId> | page | finder-window"
+            return "error: usage: close-test chrome <tabId> | page | finder-window | safari | terminal | iterm | ghostty"
         }
         guard let target else { return "error: no such item in the catalog" }
         do {
@@ -166,6 +180,28 @@ actor ControlCommands {
             let items = await itemsOf(SourceID(rawValue: args[1]))
             let running = items.filter { $0.status == .running }.count
             return "items=\(items.count) running=\(running)"
+        }
+        // refresh: re-read the sources that read on show (AppleScript ones), as a show would.
+        if args == ["refresh"] {
+            await MainActor.run { refresh() }
+            return "ok"
+        }
+        // open-check <source> <n>: opens the source's n-th item (0-based, in published order)
+        // and reports whether a window of its app then shows its title (yes/no, no titles).
+        if args.count == 3, args[0] == "open-check", let n = Int(args[2]) {
+            let items = await itemsOf(SourceID(rawValue: args[1]))
+            guard items.indices.contains(n) else { return "error: only \(items.count) items" }
+            let item = items[n]
+            do { try await performItem(.activate, item) } catch { return "error: \(error)" }
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .milliseconds(200))
+                let windows = await itemsOf(.windows).filter { $0.bundleID == item.bundleID }
+                if windows.contains(where: { $0.title == item.title || $0.title.contains(item.title) }) {
+                    return "kind=\(item.kind.rawValue) shown=yes"
+                }
+            }
+            let windows = await itemsOf(.windows).filter { $0.bundleID == item.bundleID }
+            return "kind=\(item.kind.rawValue) windows=\(windows.count) shown=no"
         }
         // shown <source> <key>: whether a window of the item's app now has the item's title
         // (yes/no only), to check a deep link opened the right session.

@@ -10,7 +10,7 @@ public enum Instructable {
         switch item.kind {
         case .tab, .window, .app: true
         // Sessions: the Claude app can't prefill an existing session yet, so no instruction.
-        case .session, .history, .bookmark, .web: false
+        case .session, .history, .bookmark, .web, .document: false
         }
     }
 }
@@ -93,13 +93,16 @@ public enum DispatchPrompt {
             return (.followUp(sessionId: target.id.key), instruction)
         case .tab where target.id.source == .browser:
             return (.newSession, instruction + "\n\n" + (compact ? compactLightspeedPage(target) : lightspeedPage(target)))
-        case .tab:
+        case .tab where target.id.source == .chrome:
             return (.newSession, instruction + "\n\n" + (compact ? compactChromeTab(target, context) : chromeTab(target, context)))
+        case .tab:
+            // Safari, Terminal and other apps' tabs: described like a window of that app.
+            return (.newSession, instruction + "\n\n" + window(target, context))
         case .window:
             return (.newSession, instruction + "\n\n" + window(target, context))
         case .app:
             return (.newSession, instruction + "\n\n" + app(target, context))
-        case .history, .bookmark, .web:
+        case .history, .bookmark, .web, .document:
             return (.newSession, instruction)
         }
     }

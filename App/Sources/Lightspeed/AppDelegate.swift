@@ -87,7 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let commands = ControlCommands(
                 findItem: { [weak self] id in self?.registry.items(of: .chrome).first { $0.id == id } },
                 itemsOf: { [weak self] source in self?.registry.items(of: source) ?? [] },
-                closeItem: { [weak self] item in try await self?.registry.close(item) })
+                closeItem: { [weak self] item in try await self?.registry.close(item) },
+                performItem: { [weak self] action, item in try await self?.registry.perform(action, on: item) },
+                refresh: { [weak self] in self?.registry.refreshOnShow() })
             let control = ControlServer { args in await commands.run(args) }
             control.start()
             self.control = control
@@ -215,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lines.append(String(format: "search %-12@ median %.3f ms, max %.3f ms, %d rows (%@)",
                                 "\"\(text)\"" as NSString, times[times.count / 2], times.last!, result.rows.count, counts as NSString))
         }
-        let deduped = RecentsDedupe.apply(search(Query(text: "", now: now), in: snap), hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
+        let deduped = RecentsDedupe.apply(search(Query(text: "", now: now), in: snap), tabApps: registry.tabApps, hasSessions: registry.hasSessions)
         lines.append("recents after de-dup: \(deduped.rows.count) rows, selected index \(deduped.selectedIndex)")
         lines.append("windows source needs accessibility: \(Composition.windowsSource?.needsAccessibility ?? false)")
         for l in lines {
@@ -240,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let items = registry.items(of: .chrome)
         let snap = registry.snapshot
-        let recents = RecentsDedupe.apply(search(Query(text: "", now: Date()), in: snap), hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
+        let recents = RecentsDedupe.apply(search(Query(text: "", now: Date()), in: snap), tabApps: registry.tabApps, hasSessions: registry.hasSessions)
         let chromeWindowRows = recents.rows.filter { $0.item.kind == .window && $0.item.bundleID == ChromeIntegration.bundleID }.count
         let chromeWindows = registry.items(of: .windows).filter { $0.bundleID == ChromeIntegration.bundleID }.count
         lines.append("chrome: items tab=\(items.filter { $0.kind == .tab }.count) history=\(items.filter { $0.kind == .history }.count) bookmark=\(items.filter { $0.kind == .bookmark }.count); Chrome windows=\(chromeWindows), Chrome window rows in recents=\(chromeWindowRows) (hasTabs=\(registry.hasTabs))")

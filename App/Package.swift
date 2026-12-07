@@ -14,6 +14,7 @@ let package = Package(
         .package(path: "../Packages/SystemSources"),
         .package(path: "../Packages/ChromeSource"),
         .package(path: "../Packages/AgentAppSources"),
+        .package(path: "../Packages/ScriptedSources"),
     ],
     targets: [
         .target(
@@ -35,6 +36,7 @@ let package = Package(
                 .product(name: "ChromeSource", package: "ChromeSource"),
                 .product(name: "ChromeWire", package: "ChromeSource"),
                 .product(name: "AgentAppSources", package: "AgentAppSources"),
+                .product(name: "ScriptedSources", package: "ScriptedSources"),
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

@@ -6,6 +6,7 @@ import LightspeedCore
 import LightspeedEngine
 import SystemSources
 import AgentAppSources
+import ScriptedSources
 
 // MARK: - Composition root
 //
@@ -29,7 +30,9 @@ enum Composition {
         chromeSource = chrome
         return [
             ClaudeSource(),  // .standard config
-        ] + AgentAppSources.all() + [  // ChatGPT and GitHub Copilot sessions
+        ] + AgentAppSources.all()  // ChatGPT and Copilot sessions; VS Code, Cursor, Zed, Obsidian, Notion
+            + ScriptedSources.all()  // Safari, Terminal, iTerm2, Ghostty tabs and Apple Notes (AppleScript)
+            + [
             AppsSource(),
             windows,
             chrome,  // tabs, history, bookmarks (extension), AppleScript tabs as a fallback
@@ -106,7 +109,9 @@ final class SourceRegistry {
 
     /// The current engine snapshot. Replaced as a whole, never mutated.
     private(set) var snapshot = Snapshot.empty
-    private(set) var hasTabs = false
+    /// Apps with tab rows (Chrome, Arc, Safari, Terminal…): their window rows are redundant.
+    private(set) var tabApps: Set<String> = []
+    var hasTabs: Bool { !tabApps.isEmpty }
     private(set) var hasSessions = false
     private(set) var waitingCount = 0
     /// Time the last Snapshot build took, off-main.
@@ -155,6 +160,16 @@ final class SourceRegistry {
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
         for source in sources.values { Task.detached { await source.stop() } }
+    }
+
+    /// Re-reads the sources that can't watch their apps (AppleScript ones), one after another so
+    /// first-run Automation prompts come one at a time. Never awaited by the show.
+    func refreshOnShow() {
+        let refreshable = order.compactMap { sources[$0] as? any ShowRefreshable }
+        guard !refreshable.isEmpty else { return }
+        Task.detached(priority: .userInitiated) {
+            for s in refreshable { await s.refreshOnShow() }
+        }
     }
 
     func supportedActions(for item: Item) -> [ActionKind] {
@@ -310,25 +325,26 @@ final class SourceRegistry {
             return
         }
         rebuilding = true
-        let items = order.flatMap { latest[$0] ?? [] }
+        let raw = order.flatMap { latest[$0] ?? [] }
         let mru = self.mru
         Task.detached(priority: .userInitiated) {
             let t0 = CFAbsoluteTimeGetCurrent()
+            let items = OpenDocuments.merge(raw)  // an open editor folder becomes its window row
             let snap = Snapshot(items: items, mru: mru)
-            var tabs = false, sessions = false, waiting = 0
+            var tabs = Set<String>(), sessions = false, waiting = 0
             for it in items {
-                // Chrome tabs only: they decide whether Chrome window rows are redundant.
-                if it.kind == .tab, it.id.source != .browser { tabs = true }
+                // Apps with tab rows (not Lightspeed's own pages): their window rows are redundant.
+                if it.kind == .tab, it.id.source != .browser, let b = it.bundleID { tabs.insert(b) }
                 if it.kind == .session, it.id.source == .claude {
                     sessions = true
                     if it.status == .waiting { waiting += 1 }
                 }
             }
             let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
-            let (hasTabs, hasSessions, waitingCount) = (tabs, sessions, waiting)
+            let (tabApps, hasSessions, waitingCount) = (tabs, sessions, waiting)
             await MainActor.run {
                 self.snapshot = snap
-                self.hasTabs = hasTabs
+                self.tabApps = tabApps
                 self.hasSessions = hasSessions
                 self.waitingCount = waitingCount
                 self.lastBuildMillis = ms

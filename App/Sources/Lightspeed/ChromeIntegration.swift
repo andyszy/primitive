@@ -19,35 +19,42 @@ enum ChromeIntegration {
     static var hostPath: String { NativeHostInstaller.hostPath(inAppBundle: Bundle.main.bundleURL) }
     static var manifestURL: URL { NativeHostInstaller.manifestURL(in: NativeHostInstaller.manifestDirectory()) }
 
-    /// Writes ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/dev.lightspeed.chrome.json,
-    /// and only when it is missing or points somewhere else. That one file is the only thing
-    /// Lightspeed writes in Chrome's folder.
+    /// Writes `dev.lightspeed.chrome.json` into the NativeMessagingHosts folder of Google Chrome
+    /// and of every other Chromium browser that has been run here (Arc, Dia, Brave, Edge,
+    /// Vivaldi), and only when it is missing or points somewhere else. Those files are the only
+    /// things Lightspeed writes in a browser's folder.
     static func installRegistrationIfNeeded() {
         let path = hostPath
         guard FileManager.default.isExecutableFile(atPath: path) else {
             Log.error("chrome: host binary missing from the bundle; registration skipped")
             return
         }
-        if NativeHostInstaller.isInstalled(hostPath: path) {
-            Log.notice("chrome: helper registration present and current")
-            return
-        }
-        do {
-            try NativeHostInstaller.install(hostPath: path)
-            Log.notice("chrome: helper registration written")
-        } catch {
-            Log.error("chrome: helper registration failed: \(error.localizedDescription)")
+        let browsers = [ChromiumBrowsers.chrome] + ChromiumBrowsers.installed().filter { $0 != ChromiumBrowsers.chrome }
+        for browser in browsers {
+            let dir = browser.manifestDirectory()
+            if NativeHostInstaller.isInstalled(hostPath: path, directory: dir) {
+                Log.notice("chrome: helper registration present and current (\(browser.name))")
+                continue
+            }
+            do {
+                try NativeHostInstaller.install(hostPath: path, directory: dir)
+                Log.notice("chrome: helper registration written (\(browser.name))")
+            } catch {
+                Log.error("chrome: helper registration failed (\(browser.name)): \(error.localizedDescription)")
+            }
         }
     }
 
-    /// "Remove Chrome helper registration": deletes that one file.
+    /// "Remove Chrome helper registration": deletes that one file from every browser's folder.
     static func removeRegistration() {
-        do {
-            try NativeHostInstaller.uninstall()
-            Log.notice("chrome: helper registration removed")
-        } catch {
-            Log.error("chrome: removing helper registration failed: \(error.localizedDescription)")
+        for browser in ChromiumBrowsers.all {
+            do {
+                try NativeHostInstaller.uninstall(directory: browser.manifestDirectory())
+            } catch {
+                Log.error("chrome: removing helper registration failed (\(browser.name)): \(error.localizedDescription)")
+            }
         }
+        Log.notice("chrome: helper registration removed")
     }
 
     static var registrationInstalled: Bool { FileManager.default.fileExists(atPath: manifestURL.path) }

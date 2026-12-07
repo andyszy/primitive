@@ -5,21 +5,21 @@ import LightspeedEngine
 /// De-duplication for the empty-query recents list (All scope only).
 ///
 /// - An app row is hidden when one of its windows is listed (same `bundleID`).
-/// - A Google Chrome or Claude *window* row is hidden only when the snapshot has tab items
-///   (for Chrome) or session items (for Claude), since those rows are the better way in.
+/// - A window row of an app whose tabs are listed (Chrome, Arc, Safari, Terminal…), or a Claude
+///   window row when Claude sessions are listed, is hidden, since those rows are the better way in.
 ///   The first two rows ("where you are now" and the flip-back target) are never hidden, so
 ///   ↵ on an empty query always returns to the previous app, even when that was Claude or Chrome.
 public enum RecentsDedupe {
     public static let chromeBundleID = "com.google.Chrome"
     public static let claudeBundleID = "com.anthropic.claudefordesktop"
 
-    /// `hasTabs` / `hasSessions`: whether any `.tab` / `.session` items exist in the snapshot.
+    /// `tabApps`: bundle ids of apps with `.tab` items in the snapshot. `hasSessions`: whether
+    /// any Claude `.session` items exist.
     public static func apply(
-        _ results: Results, hasTabs: Bool, hasSessions: Bool
+        _ results: Results, tabApps: Set<String>, hasSessions: Bool
     ) -> Results {
         let rows = results.rows
-        let hiddenWindowApps: Set<String> = Set(
-            [hasTabs ? chromeBundleID : nil, hasSessions ? claudeBundleID : nil].compactMap { $0 })
+        let hiddenWindowApps = tabApps.union(hasSessions ? [claudeBundleID] : [])
 
         let flipRows = Set(rows.prefix(2).map(\.item.id))
         func hidesWindow(_ item: Item) -> Bool {

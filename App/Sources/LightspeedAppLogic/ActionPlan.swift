@@ -72,7 +72,7 @@ public enum ActionPlanner {
         guard supported.contains(.revealInNativeNav) else { return nil }
         switch item.kind {
         case .session: return "Show in Claude"
-        case .tab, .history, .bookmark: return "Show in Chrome"
+        case .tab, .history, .bookmark where item.id.source == .chrome: return "Show in Chrome"
         default: return "Show in App"
         }
     }
