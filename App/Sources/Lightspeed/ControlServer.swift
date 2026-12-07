@@ -79,31 +79,49 @@ actor ControlCommands {
     private var opened: [Int: String] = [:]  // tab id -> profile id
 
     func run(_ args: [String]) async -> String {
+        // chrome versions | where <tabId> | open <url> [--with <anchorTabId>] | group | ungroup | close | reload-helpers
         guard args.first == "chrome" else { return "error: unknown command (try: chrome versions)" }
         guard let chrome = Composition.chromeSource else { return "error: Chrome source not running" }
         let rest = Array(args.dropFirst())
-        let profiles = chrome.connectedProfiles
+        // Stable numbering (by profile id), since labels can repeat ("Chrome") and the
+        // connected list is ordered by focus.
+        let profiles = chrome.connectedProfiles.sorted { $0.id < $1.id }
         func number(_ i: Int) -> Int? { rest.indices.contains(i) ? Int(rest[i]) : nil }
-        func label(_ pid: String) -> String { profiles.first { $0.id == pid }?.label ?? "unknown" }
+        func label(_ pid: String) -> String {
+            guard let i = profiles.firstIndex(where: { $0.id == pid }) else { return "profile ? (disconnected)" }
+            return "profile \(i + 1) (\(profiles[i].label))"
+        }
 
         switch rest.first {
         case "versions":
             if profiles.isEmpty { return "connected profiles=0" }
             return (["connected profiles=\(profiles.count)"]
-                + profiles.map { "profile \($0.label): version \($0.extensionVersion ?? "unknown")" }).joined(separator: "\n")
+                + profiles.map { "\(label($0.id)): version \($0.extensionVersion ?? "unknown")" }).joined(separator: "\n")
+
+        case "where":
+            guard rest.count == 2, let tab = number(1) else { return "error: usage: chrome where <tabId>" }
+            guard let (pid, group) = await chrome.locate(tabId: tab) else { return "error: no connected profile has tab \(tab)" }
+            return "\(label(pid)): group \(group.map(String.init) ?? "unknown (helper before 0.2.0)")"
 
         case "open":
-            guard rest.count == 2, let url = URL(string: rest[1]), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
-                return "error: usage: chrome open <http(s) url>"
+            let usage = "error: usage: chrome open <http(s) url> [--with <anchorTabId>]"
+            guard rest.count == 2 || (rest.count == 4 && rest[2] == "--with"), let url = URL(string: rest[1]),
+                ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+            else { return usage }
+            var profile: String?
+            if rest.count == 4 {
+                guard let anchor = number(3) else { return usage }
+                guard let (pid, _) = await chrome.locate(tabId: anchor) else { return "error: no connected profile has tab \(anchor)" }
+                profile = pid
             }
             do {
-                let r = try await chrome.openBackgroundTab(url)
+                let r = try await chrome.openBackgroundTab(url, profile: profile)
                 guard let reply = r.reply, reply.ok else { return "error: \(r.reply?.error ?? r.failure ?? "no reply")" }
                 guard let tab = reply.tabId else {
                     return "opened in profile \(r.label), but its helper (version \(r.version ?? "unknown")) doesn't report tab ids. Reload the helper, then close that tab by hand."
                 }
                 opened[tab] = r.profileID
-                return "tab \(tab) profile \(r.label) window \(reply.windowId.map(String.init) ?? "unknown")"
+                return "tab \(tab) \(label(r.profileID)) window \(reply.windowId.map(String.init) ?? "unknown")"
             } catch {
                 return "error: \(error.localizedDescription)"
             }
@@ -127,7 +145,7 @@ actor ControlCommands {
                 let r = try await chrome.send(.closeTab(tabId: tab), toProfile: pid)
                 guard r.ok else { return "error: \(r.error ?? "unknown")" }
                 opened[tab] = nil
-                return "closed tab \(tab) in profile \(label(pid))"
+                return "closed tab \(tab) in \(label(pid))"
             } catch {
                 return "error: \(error.localizedDescription)"
             }
@@ -136,24 +154,26 @@ actor ControlCommands {
             return Self.summarize(await chrome.broadcast(.reloadSelf)) { r in "reloading (was version \(r.version ?? "?"))" }
 
         default:
-            return "error: usage: chrome versions|open <url>|group <tabId> <anchorTabId>|ungroup <tabId>|close <tabId>|reload-helpers"
+            return "error: usage: chrome versions|where <tabId>|open <url> [--with <anchorTabId>]|group <tabId> <anchorTabId>|ungroup <tabId>|close <tabId>|reload-helpers"
         }
     }
 
     /// One line per profile. Errors come from the extension (Chrome's messages name ids only).
     static func summarize(_ replies: [ChromeSource.ProfileReply], ok: (ChromeReply) -> String) -> String {
         if replies.isEmpty { return "error: no connected profiles" }
+        let order = replies.map(\.profileID).sorted()
         var lines: [String] = []
         var successes = 0
         for r in replies {
-            let v = "v\(r.version ?? "?")"
+            let v = "\(r.label), v\(r.version ?? "?")"
+            let n = (order.firstIndex(of: r.profileID) ?? 0) + 1
             if let reply = r.reply, reply.ok {
                 successes += 1
-                lines.append("profile \(r.label) (\(v)): \(ok(reply))")
+                lines.append("profile \(n) (\(v)): \(ok(reply))")
             } else if let reply = r.reply, reply.isNotFound {
-                lines.append("profile \(r.label) (\(v)): notFound")
+                lines.append("profile \(n) (\(v)): notFound")
             } else {
-                lines.append("profile \(r.label) (\(v)): error: \(r.reply?.error ?? r.failure ?? "no reply")")
+                lines.append("profile \(n) (\(v)): error: \(r.reply?.error ?? r.failure ?? "no reply")")
             }
         }
         let head = successes == 0 ? "error: no profile succeeded" : "ok in \(successes) of \(replies.count) profiles"

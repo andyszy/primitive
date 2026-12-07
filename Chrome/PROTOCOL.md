@@ -106,11 +106,17 @@ by `--self-test` or `--show-once` runs). One JSON array of arguments per connect
 back. It prints ids, counts and status, never titles or URLs.
 
     lightspeed-ctl chrome versions
+    lightspeed-ctl chrome where <tabId>                 # which profile has it, and its groupId
     lightspeed-ctl chrome open https://example.com      # background tab: prints tab id, profile, window
+    lightspeed-ctl chrome open https://example.com --with <anchorTabId>   # in the anchor's profile
     lightspeed-ctl chrome group <tabId> <anchorTabId>
     lightspeed-ctl chrome ungroup <tabId>
     lightspeed-ctl chrome close <tabId>
     lightspeed-ctl chrome reload-helpers
+
+Profiles are numbered 1..N by profile id (stable across focus changes), with the label in
+parentheses, since labels often repeat. `open` without `--with` uses the most recently focused
+profile; tabs can't cross profiles, so open a tab to group with `--with` the anchor.
 
 `group`, `ungroup` and `close` only accept tabs that `chrome open` opened during the current
 run of the app, so they can't move or close one of the user's own tabs.

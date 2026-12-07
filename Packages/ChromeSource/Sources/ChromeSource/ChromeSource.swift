@@ -169,7 +169,14 @@ public final class ChromeSource: Source {
 
     /// Opens a URL in a background tab of the most recently focused profile.
     /// The reply carries the new tab's id from helpers 0.2.0 and later.
-    public func openBackgroundTab(_ url: URL) async throws -> ProfileReply { try await engine.openBackgroundTab(url) }
+    /// `profile`: a connected profile id; nil means the most recently focused one.
+    public func openBackgroundTab(_ url: URL, profile: String? = nil) async throws -> ProfileReply {
+        try await engine.openBackgroundTab(url, profile: profile)
+    }
+
+    /// Which connected profile's latest snapshot has this tab, and the tab's group (nil from
+    /// helpers before 0.2.0, -1 for none).
+    public func locate(tabId: Int) async -> (profileID: String, groupId: Int?)? { await engine.locate(tabId: tabId) }
 
     /// Sends a command to one profile and returns its answer, ok or not.
     public func send(_ command: ChromeCommand, toProfile id: String) async throws -> ChromeReply {
@@ -391,8 +398,16 @@ public final class ChromeSource: Source {
             return out
         }
 
-        func openBackgroundTab(_ url: URL) async throws -> ProfileReply {
-            guard let p = state.mostRecentProfile, let c = p.connection else { throw ChromeSourceError.notConnected }
+        func locate(tabId: Int) -> (profileID: String, groupId: Int?)? {
+            for p in state.connectedProfiles {
+                if let t = p.tabs?.tabs.first(where: { $0.tabId == tabId }) { return (p.id, t.groupId) }
+            }
+            return nil
+        }
+
+        func openBackgroundTab(_ url: URL, profile: String?) async throws -> ProfileReply {
+            let target = profile.flatMap { id in state.connectedProfiles.first { $0.id == id } } ?? (profile == nil ? state.mostRecentProfile : nil)
+            guard let p = target, let c = p.connection else { throw ChromeSourceError.notConnected }
             var r = ProfileReply(profileID: p.id, label: p.label, version: p.extensionVersion)
             r.reply = try await sendAny(.openTab(url: url.absoluteString, active: false), connection: c)
             return r

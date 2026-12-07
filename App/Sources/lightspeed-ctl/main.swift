@@ -1,7 +1,8 @@
 // lightspeed-ctl: runs a debug command in the running Lightspeed app over its control socket.
 //
 //   lightspeed-ctl chrome versions
-//   lightspeed-ctl chrome open https://example.com
+//   lightspeed-ctl chrome open https://example.com [--with <anchorTabId>]
+//   lightspeed-ctl chrome where <tabId>
 //   lightspeed-ctl chrome group <tabId> <anchorTabId>
 //   lightspeed-ctl chrome ungroup <tabId>
 //   lightspeed-ctl chrome close <tabId>
@@ -14,7 +15,7 @@ import Foundation
 
 let args = Array(CommandLine.arguments.dropFirst())
 if args.isEmpty || args == ["-h"] || args == ["--help"] {
-    print("usage: lightspeed-ctl chrome versions|open <url>|group <tabId> <anchorTabId>|ungroup <tabId>|close <tabId>|reload-helpers")
+    print("usage: lightspeed-ctl chrome versions|where <tabId>|open <url> [--with <anchorTabId>]|group <tabId> <anchorTabId>|ungroup <tabId>|close <tabId>|reload-helpers")
     exit(args.isEmpty ? 2 : 0)
 }
 let path = ProcessInfo.processInfo.environment["LIGHTSPEED_CONTROL_SOCKET"]
