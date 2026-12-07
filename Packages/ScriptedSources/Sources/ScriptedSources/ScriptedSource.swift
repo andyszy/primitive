@@ -100,6 +100,7 @@ public final class ScriptedSource: ShowRefreshable, @unchecked Sendable {
     private var last: [Item] = []
     private var blockedUntil: Date?
     private var loggedPermission = false
+    private var lastErrorCode: Int?
 
     /// After a refused permission, wait this long before asking macOS again.
     static let permissionBackoff: TimeInterval = 60
@@ -170,8 +171,17 @@ public final class ScriptedSource: ShowRefreshable, @unchecked Sendable {
             if first { env.log("Lightspeed: \(config.id) Automation not permitted (code \(e))") }
             if !config.keepsListWhenQuit { publish([]) }
         } catch {
-            // The app quit mid-read or timed out: keep what we have.
+            // The app quit mid-read, timed out, or the script failed: keep what we have, and
+            // log each new error code once (codes only).
+            let code: Int = if case .appleScript(let n)? = error as? ScriptError { n } else { -1 }
+            let isNew = locked { () -> Bool in
+                defer { lastErrorCode = code }
+                return lastErrorCode != code
+            }
+            if isNew { env.log("Lightspeed: \(config.id) list script failed (code \(code))") }
+            return
         }
+        locked { lastErrorCode = nil }
     }
 
     private func publish(_ items: [Item]) {

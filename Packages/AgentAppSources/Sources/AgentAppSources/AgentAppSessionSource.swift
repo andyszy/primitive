@@ -81,7 +81,8 @@ public final class AgentAppSessionSource: Source, @unchecked Sendable {
     private func refresh() {
         let items: [Item]
         do {
-            items = try config.load()
+            // Rows of an app that isn't installed (its data outlived it) would open nothing.
+            items = NSWorkspaceOpen.isInstalled(config.bundleID) ? try config.load() : []
         } catch {
             NSLog("Lightspeed %@: read failed: %@", config.id.rawValue, String(describing: error))
             if last == nil { last = []; continuation.yield([]) }
@@ -133,6 +134,10 @@ import AppKit
 
 enum NSWorkspaceOpen {
     @MainActor static func open(_ url: URL) -> Bool { NSWorkspace.shared.open(url) }
+
+    static func isInstalled(_ bundleID: String) -> Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
 
     /// Hands `url` to one specific app (reusing its window if it already has the folder open).
     @MainActor static func open(_ url: URL, withBundleID bundleID: String) async -> Bool {

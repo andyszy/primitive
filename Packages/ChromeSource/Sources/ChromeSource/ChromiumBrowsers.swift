@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// A Chromium browser the Lightspeed Helper extension runs in unchanged. Each one reads native
@@ -33,8 +34,7 @@ public struct ChromiumBrowser: Sendable, Equatable {
 public enum ChromiumBrowsers {
     public static let chrome = ChromiumBrowser(bundleID: "com.google.Chrome", name: "Chrome", userDataPath: "Google/Chrome")
 
-    /// Google Chrome first. A browser counts as installed when its user data folder exists
-    /// (it has been run at least once); nothing is written for the others.
+    /// Google Chrome first.
     public static let all: [ChromiumBrowser] = [
         chrome,
         ChromiumBrowser(bundleID: "company.thebrowser.Browser", name: "Arc", userDataPath: "Arc/User Data"),
@@ -49,8 +49,12 @@ public enum ChromiumBrowsers {
         return all.first { $0.bundleID == bundleID }
     }
 
-    /// Browsers whose user data folder exists.
+    /// Browsers that are installed and have been run (their user data folder exists). Nothing
+    /// is written for the others, including ones whose data outlived the app.
     public static func installed(home: String = NSHomeDirectory()) -> [ChromiumBrowser] {
-        all.filter { FileManager.default.fileExists(atPath: $0.userDataDirectory(home: home).path) }
+        all.filter {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleID) != nil
+                && FileManager.default.fileExists(atPath: $0.userDataDirectory(home: home).path)
+        }
     }
 }
