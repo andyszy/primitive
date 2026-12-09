@@ -41,7 +41,7 @@ cat > public/vercel.json <<JSON
     { "source": "/(.*)", "has": [{ "type": "host", "value": "useprimitive.app" }], "destination": "https://useprimitive.com/\$1", "permanent": true },
     { "source": "/(.*)", "has": [{ "type": "host", "value": "www.useprimitive.app" }], "destination": "https://useprimitive.com/\$1", "permanent": true },
     { "source": "/download", "destination": "/$DMG_NAME", "permanent": false },
-    { "source": "/chrome-helper", "destination": "/primitive-helper.zip", "permanent": false }
+    { "source": "/chrome-helper", "destination": "https://chromewebstore.google.com/detail/primitive-helper/phailjnlfbomocbdadcihdkegapcnheg", "permanent": false }
   ]
 }
 JSON
