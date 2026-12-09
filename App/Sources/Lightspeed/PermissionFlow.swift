@@ -427,8 +427,21 @@ extension Color {
 final class PermissionWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var flow: PermissionFlow?
-    /// Runs after the window closes, however it closed.
+    /// Runs after the person closes the window (Continue, Close or the close button).
     var onClose: (() -> Void)?
+
+    /// Set once the person closes the setup window themselves. Until then it reopens at every
+    /// launch, so a "Quit & Reopen" from System Settings (or our own Relaunch) brings it back.
+    static let finishedKey = "setup.finished"
+    static var isFinished: Bool { UserDefaults.standard.bool(forKey: finishedKey) }
+    private var terminating = false
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.terminating = true } }
+    }
 
     var isOpen: Bool { window != nil }
 
@@ -459,6 +472,10 @@ final class PermissionWindowController: NSObject, NSWindowDelegate {
         flow?.stop()
         flow = nil
         window = nil
+        // Quitting isn't finishing: the window comes back at the next launch.
+        guard !terminating else { return }
+        UserDefaults.standard.set(true, forKey: Self.finishedKey)
+        Log.notice("setup: finished")
         NSApp.setActivationPolicy(.accessory)
         if let onClose { DispatchQueue.main.async(execute: onClose) }
     }

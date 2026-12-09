@@ -124,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         permissionWindow.onClose = { [weak self] in self?.showTutorialOnce() }
         if requestPermissions { permissionWindow.show() }
-        showSetupOnFirstLaunch()
+        showSetupUntilFinished()
         offerChromeHelperOnce()
     }
 
@@ -176,12 +176,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The very first launch opens the setup window (permissions and the Chrome helper).
-    /// Closing it starts the tutorial, which ends by opening the panel.
-    private func showSetupOnFirstLaunch() {
-        guard !isDebugRun, !requestPermissions, !UserDefaults.standard.bool(forKey: Self.introducedKey) else { return }
+    /// Opens the setup window (permissions and the Chrome helper) at every launch until the
+    /// person closes it once. Closing it starts the tutorial, which ends by opening the panel.
+    private func showSetupUntilFinished() {
+        guard !isDebugRun, !requestPermissions, !PermissionWindowController.isFinished else { return }
         UserDefaults.standard.set(true, forKey: Self.introducedKey)
-        Log.notice("first launch: opening setup")
+        Log.notice("launch: setup not finished, opening it")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.permissionWindow.show() }
     }
 
