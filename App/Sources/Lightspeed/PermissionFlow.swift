@@ -23,6 +23,8 @@ enum PermissionStatus: String, Sendable {
 
 enum PermissionKind: Int, CaseIterable, Sendable {
     case accessibility
+    /// Not a permission: Spotlight's own ⌘Space shortcut turned off, so ⌘Space opens Primitive.
+    case spotlightShortcut
     case automationChrome
     /// Not a permission: the Chrome helper extension, done once it connects.
     case chromeHelper
@@ -33,6 +35,7 @@ enum PermissionKind: Int, CaseIterable, Sendable {
     var title: String {
         switch self {
         case .accessibility: "Device Control and Data Access"
+        case .spotlightShortcut: "Give ⌘Space to Primitive"
         case .automationChrome: "Automation → Google Chrome"
         case .automationSystemEvents: "Automation → System Events"
         case .chromeHelper: "Add the Chrome helper"
@@ -44,6 +47,7 @@ enum PermissionKind: Int, CaseIterable, Sendable {
     var why: String {
         switch self {
         case .accessibility: "See and switch windows in other apps."
+        case .spotlightShortcut: "Under Spotlight, turn off Show Spotlight search."
         case .automationChrome: "List and switch Chrome tabs."
         case .automationSystemEvents: "Read window and process details."
         case .chromeHelper: "Tabs, history and bookmarks from every Chrome profile."
@@ -56,6 +60,7 @@ enum PermissionKind: Int, CaseIterable, Sendable {
     var settingsURL: URL {
         // This OS has no pane anchor for "data from other apps" (no Privacy_AppData in the
         // Privacy & Security extension), so that row opens the Privacy & Security root.
+        if self == .spotlightShortcut { return SpotlightShortcut.settingsURL }
         if self == .appDataClaude {
             return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!
         }
@@ -63,7 +68,7 @@ enum PermissionKind: Int, CaseIterable, Sendable {
             switch self {
             case .accessibility: "Privacy_Accessibility"
             case .automationChrome, .automationSystemEvents: "Privacy_Automation"
-            case .appDataClaude, .chromeHelper: ""
+            case .appDataClaude, .chromeHelper, .spotlightShortcut: ""
             case .screenRecording: "Privacy_ScreenCapture"
             }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
@@ -122,6 +127,8 @@ enum PermissionProbe {
             return readData(kind)
         case .screenRecording:
             return CGPreflightScreenCaptureAccess() ? .granted : .denied
+        case .spotlightShortcut:
+            return SpotlightShortcut.ownsCommandSpace() ? .notDetermined : .granted
         case .chromeHelper:
             guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") != nil else {
                 return .notInstalled
@@ -158,7 +165,7 @@ enum PermissionProbe {
             if CGRequestScreenCaptureAccess() { return .granted }
             // The grant usually only takes effect after a relaunch.
             return .relaunchNeeded
-        case .chromeHelper:
+        case .chromeHelper, .spotlightShortcut:
             // Handled on the main actor by PermissionFlow.request (it opens a web page).
             return status(kind)
         }
@@ -219,6 +226,12 @@ final class PermissionFlow {
     /// Ask for `kind` now (the row's button, or the automatic step).
     func request(_ kind: PermissionKind) {
         guard inFlight == nil else { return }
+        if kind == .spotlightShortcut {
+            requested.insert(kind)
+            Log.notice("permissions flow: opening Keyboard Shortcuts")
+            NSWorkspace.shared.open(SpotlightShortcut.settingsURL)
+            return
+        }
         if kind == .chromeHelper {
             // Opens the store page; the step finishes when the helper connects.
             requested.insert(kind)
@@ -305,7 +318,7 @@ final class PermissionFlow {
         }
         if let c = current {
             // The helper step waits for a click: opening Chrome by itself would be a surprise.
-            if !requested.contains(c), statuses[c] != nil, c != .chromeHelper { request(c) }
+            if !requested.contains(c), statuses[c] != nil, c != .chromeHelper, c != .spotlightShortcut { request(c) }
         } else if !loggedDone {
             loggedDone = true
             Log.notice("permissions flow: all set")
@@ -362,7 +375,13 @@ struct PermissionFlowView: View {
                 Text("\(label(kind, s)) · \(kind.why)").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if kind == .chromeHelper {
+            if kind == .spotlightShortcut {
+                if !s.isDone {
+                    Button("Open Keyboard Shortcuts") { flow.request(.spotlightShortcut) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(isCurrent ? Color.primitiveOrange : .gray)
+                }
+            } else if kind == .chromeHelper {
                 if !s.isDone {
                     Button("Open Chrome Web Store") { flow.request(.chromeHelper) }
                         .buttonStyle(.borderedProminent)
@@ -385,6 +404,7 @@ struct PermissionFlowView: View {
     }
 
     private func label(_ kind: PermissionKind, _ s: PermissionStatus) -> String {
+        if kind == .spotlightShortcut { return s == .granted ? "Primitive has ⌘Space" : "Spotlight has ⌘Space" }
         guard kind == .chromeHelper else { return s.rawValue }
         switch s {
         case .granted: return "Connected"

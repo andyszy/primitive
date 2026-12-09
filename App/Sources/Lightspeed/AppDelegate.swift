@@ -196,19 +196,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func registerGlobalHotkey() {
         let spotlight = SpotlightShortcut.ownsCommandSpace()
-        let primary = HotKeyCenter.shared.register(.commandSpace) { [weak self] in
-            self?.summon(.global, start: CACurrentMediaTime())
+        Log.notice("hotkey: Spotlight's ⌘Space shortcut is \(spotlight ? "ON" : "off or rebound")")
+        // While Spotlight holds ⌘Space, taking it too opens both boxes at once (Carbon reports
+        // success, and both fire). So use ⌥Space then, and claim ⌘Space once Spotlight lets go.
+        if !spotlight {
+            switch HotKeyCenter.shared.register(.commandSpace, action: { [weak self] in
+                self?.summon(.global, start: CACurrentMediaTime())
+            }) {
+            case .success(let id):
+                commandSpaceID = id
+                Log.notice("hotkey: ⌘Space RegisterEventHotKey succeeded")
+                return
+            case .failure(let e):
+                Log.notice("hotkey: ⌘Space RegisterEventHotKey failed: \(e)")
+            }
         }
-        commandSpaceID = try? primary.get()
-        switch primary {
-        case .success: Log.notice("hotkey: ⌘Space RegisterEventHotKey succeeded")
-        case .failure(let e): Log.notice("hotkey: ⌘Space RegisterEventHotKey failed: \(e)")
-        }
-        Log.notice("hotkey: Spotlight's ⌘Space shortcut is \(spotlight ? "ON (it will take ⌘Space first)" : "off or rebound")")
-
-        // Carbon usually reports success even while Spotlight's symbolic hotkey holds ⌘Space,
-        // and Spotlight wins. So fall back whenever either signal says ⌘Space isn't ours.
-        guard spotlight || (try? primary.get()) == nil else { return }
         switch HotKeyCenter.shared.register(.optionSpace, action: { [weak self] in
             self?.summon(.global, start: CACurrentMediaTime())
         }) {
@@ -217,6 +219,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.notice("hotkey: fallback ⌥Space registered")
         case .failure(let e):
             Log.error("hotkey: fallback ⌥Space failed too: \(e). Use the menu bar item.")
+        }
+        watchForCommandSpace()
+    }
+
+    /// Every 2 s until ⌘Space is ours: once Spotlight's shortcut is off, take ⌘Space and drop
+    /// the ⌥Space notice, so it works the moment the switch flips in System Settings.
+    private func watchForCommandSpace() {
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.commandSpaceID == nil else { timer.invalidate(); return }
+                guard !SpotlightShortcut.ownsCommandSpace(), self.claimCommandSpace() else { return }
+                self.model.hotkeyFallback = nil
+                timer.invalidate()
+            }
         }
     }
 
