@@ -392,6 +392,8 @@ final class PermissionWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var flow: PermissionFlow?
 
+    var isOpen: Bool { window != nil }
+
     func show() {
         NSApp.setActivationPolicy(.regular)
         if let window {

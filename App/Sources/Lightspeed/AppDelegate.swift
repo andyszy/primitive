@@ -123,6 +123,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if requestPermissions { permissionWindow.show() }
         showPanelOnFirstLaunch()
+        offerChromeHelperOnce()
+    }
+
+    private static let chromeHelperOfferedKey = "firstRun.chromeHelperOffered"
+
+    /// Offers the Chrome helper once, so nobody has to find it in the menu. Waits until
+    /// Accessibility is on and nothing else is on screen, and asks only while Chrome is running:
+    /// the helper only connects then, so a closed Chrome would look like a missing helper.
+    /// Anyone who already has it connected is never asked.
+    private func offerChromeHelperOnce() {
+        guard !isDebugRun, !UserDefaults.standard.bool(forKey: Self.chromeHelperOfferedKey),
+              ChromeIntegration.source != nil else { return }
+        var chromeRunningSince: Date?
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, let chrome = ChromeIntegration.source else { timer.invalidate(); return }
+                if chrome.isConnected {
+                    UserDefaults.standard.set(true, forKey: Self.chromeHelperOfferedKey)
+                    timer.invalidate()
+                    return
+                }
+                let chromeRunning = !NSRunningApplication.runningApplications(
+                    withBundleIdentifier: ChromeIntegration.bundleID).isEmpty
+                if !chromeRunning { chromeRunningSince = nil; return }
+                let since = chromeRunningSince ?? Date()
+                chromeRunningSince = since
+                // Give an installed helper time to connect after Chrome starts.
+                guard Date().timeIntervalSince(since) >= 10,
+                      Permissions.accessibility == .granted,
+                      !self.permissionWindow.isOpen, !self.panel.isVisible else { return }
+                UserDefaults.standard.set(true, forKey: Self.chromeHelperOfferedKey)
+                timer.invalidate()
+                Log.notice("first run: offering the Chrome helper")
+                self.chromeHelperWindow.show()
+            }
+        }
     }
 
     /// The very first launch shows the panel once, so a new user sees that Primitive is
