@@ -24,7 +24,6 @@ enum PermissionStatus: String, Sendable {
 enum PermissionKind: Int, CaseIterable, Sendable {
     case accessibility
     case automationChrome
-    case appDataChrome
     /// Not a permission: the Chrome helper extension, done once it connects.
     case chromeHelper
     case automationSystemEvents
@@ -36,7 +35,6 @@ enum PermissionKind: Int, CaseIterable, Sendable {
         case .accessibility: "Device Control and Data Access"
         case .automationChrome: "Automation → Google Chrome"
         case .automationSystemEvents: "Automation → System Events"
-        case .appDataChrome: "Data from other apps → Chrome"
         case .chromeHelper: "Add the Chrome helper"
         case .appDataClaude: "Data from other apps → Claude"
         case .screenRecording: "Screen Recording"
@@ -48,7 +46,6 @@ enum PermissionKind: Int, CaseIterable, Sendable {
         case .accessibility: "See and switch windows in other apps."
         case .automationChrome: "List and switch Chrome tabs."
         case .automationSystemEvents: "Read window and process details."
-        case .appDataChrome: "Read Chrome's profile list."
         case .chromeHelper: "Tabs, history and bookmarks from every Chrome profile."
         case .appDataClaude: "Read Claude's session list."
         case .screenRecording: "Window titles on other Spaces."
@@ -58,15 +55,15 @@ enum PermissionKind: Int, CaseIterable, Sendable {
     /// Privacy & Security panes. Opened only when the user clicks "Open Settings".
     var settingsURL: URL {
         // This OS has no pane anchor for "data from other apps" (no Privacy_AppData in the
-        // Privacy & Security extension), so those rows open the Privacy & Security root.
-        if self == .appDataChrome || self == .appDataClaude {
+        // Privacy & Security extension), so that row opens the Privacy & Security root.
+        if self == .appDataClaude {
             return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!
         }
         let anchor =
             switch self {
             case .accessibility: "Privacy_Accessibility"
             case .automationChrome, .automationSystemEvents: "Privacy_Automation"
-            case .appDataChrome, .appDataClaude, .chromeHelper: ""
+            case .appDataClaude, .chromeHelper: ""
             case .screenRecording: "Privacy_ScreenCapture"
             }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
@@ -77,7 +74,7 @@ enum PermissionKind: Int, CaseIterable, Sendable {
     /// of asking yes/no, so those only move on when granted (or via Skip).
     var advancesOnDenied: Bool {
         switch self {
-        case .automationChrome, .automationSystemEvents, .appDataChrome, .appDataClaude: true
+        case .automationChrome, .automationSystemEvents, .appDataClaude: true
         default: false
         }
     }
@@ -93,7 +90,6 @@ enum PermissionKind: Int, CaseIterable, Sendable {
     fileprivate var dataPath: String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         switch self {
-        case .appDataChrome: return home + "/Library/Application Support/Google/Chrome/Local State"
         case .appDataClaude: return home + "/Library/Application Support/Claude"
         default: return nil
         }
@@ -119,7 +115,7 @@ enum PermissionProbe {
             case OSStatus(errAEEventWouldRequireUserConsent): return .notDetermined
             default: return .appNotRunning
             }
-        case .appDataChrome, .appDataClaude:
+        case .appDataClaude:
             // Touching the data is what triggers the prompt, so only re-probe after the user
             // has asked once.
             guard attempted(kind) else { return .notDetermined }
@@ -153,7 +149,7 @@ enum PermissionProbe {
             if let code = error?[NSAppleScript.errorNumber] as? Int, code == -1743 { return .denied }
             let s = status(kind)
             return s == .appNotRunning ? (error == nil ? .granted : .denied) : s
-        case .appDataChrome, .appDataClaude:
+        case .appDataClaude:
             var set = Set(UserDefaults.standard.stringArray(forKey: attemptedKey) ?? [])
             set.insert("\(kind)")
             UserDefaults.standard.set(Array(set), forKey: attemptedKey)
@@ -172,24 +168,17 @@ enum PermissionProbe {
         (UserDefaults.standard.stringArray(forKey: attemptedKey) ?? []).contains("\(kind)")
     }
 
-    /// Chrome: open Local State and read one byte. Claude: list the directory.
+    /// Lists Claude's folder.
     private static func readData(_ kind: PermissionKind) -> PermissionStatus {
         guard let path = kind.dataPath else { return .notDetermined }
-        if kind == .appDataClaude {
-            var isDir: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { return .notInstalled }
-            do {
-                _ = try FileManager.default.contentsOfDirectory(atPath: path)
-                return .granted
-            } catch {
-                return .denied
-            }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { return .notInstalled }
+        do {
+            _ = try FileManager.default.contentsOfDirectory(atPath: path)
+            return .granted
+        } catch {
+            return .denied
         }
-        let fd = open(path, O_RDONLY)
-        if fd < 0 { return errno == ENOENT ? .notInstalled : .denied }
-        defer { close(fd) }
-        var byte: UInt8 = 0
-        return read(fd, &byte, 1) >= 0 ? .granted : .denied
     }
 }
 
@@ -385,7 +374,8 @@ struct PermissionFlowView: View {
                 } else if !s.isDone {
                     Button("Request") { flow.request(kind) }.disabled(flow.inFlight != nil)
                 }
-                if !s.isDone {
+                // "Data from other apps" has no switch in System Settings, so no button for it.
+                if !s.isDone, kind != .appDataClaude {
                     Button("Open Settings") { NSWorkspace.shared.open(kind.settingsURL) }
                 }
             }
