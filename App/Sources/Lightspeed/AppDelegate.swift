@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var takeover: AppTakeover?
     private let permissionWindow = PermissionWindowController()
     private let chromeHelperWindow = ChromeHelperWindowController()
+    private let tutorialWindow = TutorialWindowController()
     private lazy var settingsWindow = SettingsWindowController(
         onInstallChromeHelper: { [weak self] in self?.chromeHelperWindow.show() })
     private static let requestPermissionsNote = Notification.Name("com.useprimitive.app.requestPermissions")
@@ -121,12 +122,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--real-dispatch-test"), i + 1 < CommandLine.arguments.count {
             SelfTest(registry: registry, model: model, panel: panel).runRealDispatch(instruction: CommandLine.arguments[i + 1])
         }
+        permissionWindow.onClose = { [weak self] in self?.showTutorialOnce() }
         if requestPermissions { permissionWindow.show() }
-        showPanelOnFirstLaunch()
+        showSetupOnFirstLaunch()
         offerChromeHelperOnce()
     }
 
-    private static let chromeHelperOfferedKey = "firstRun.chromeHelperOffered"
+    static let chromeHelperOfferedKey = "firstRun.chromeHelperOffered"
+    private static let tutorialShownKey = "firstRun.tutorialShown"
+
+    /// After the setup window closes the first time: the tour of the keys, ending in the panel.
+    private func showTutorialOnce() {
+        guard !isDebugRun, !UserDefaults.standard.bool(forKey: Self.tutorialShownKey) else { return }
+        UserDefaults.standard.set(true, forKey: Self.tutorialShownKey)
+        let hasClaude = NSWorkspace.shared.urlForApplication(withBundleIdentifier: TakeoverApp.claude.bundleID) != nil
+        tutorialWindow.show(hotkey: model.hotkeyFallback?.display ?? KeyCombo.commandSpace.display, hasClaude: hasClaude) {
+            [weak self] in
+            NSApp.activate()
+            self?.summon(.global, start: CACurrentMediaTime())
+        }
+    }
 
     /// Offers the Chrome helper once, so nobody has to find it in the menu. Waits until
     /// Accessibility is on and nothing else is on screen, and asks only while Chrome is running:
@@ -152,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Give an installed helper time to connect after Chrome starts.
                 guard Date().timeIntervalSince(since) >= 10,
                       Permissions.accessibility == .granted,
-                      !self.permissionWindow.isOpen, !self.panel.isVisible else { return }
+                      !self.permissionWindow.isOpen, !self.tutorialWindow.isOpen, !self.panel.isVisible else { return }
                 UserDefaults.standard.set(true, forKey: Self.chromeHelperOfferedKey)
                 timer.invalidate()
                 Log.notice("first run: offering the Chrome helper")
@@ -161,18 +176,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The very first launch shows the panel once, so a new user sees that Primitive is
-    /// running and gets its notices (Accessibility, and ⌥Space while Spotlight has ⌘Space)
-    /// instead of only a bolt in the menu bar.
-    private func showPanelOnFirstLaunch() {
+    /// The very first launch opens the setup window (permissions and the Chrome helper).
+    /// Closing it starts the tutorial, which ends by opening the panel.
+    private func showSetupOnFirstLaunch() {
         guard !isDebugRun, !requestPermissions, !UserDefaults.standard.bool(forKey: Self.introducedKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.introducedKey)
-        Log.notice("first launch: showing the panel once")
-        // Give the sources a moment to publish so the panel isn't empty.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            NSApp.activate()
-            self?.summon(.global, start: CACurrentMediaTime())
-        }
+        Log.notice("first launch: opening setup")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.permissionWindow.show() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

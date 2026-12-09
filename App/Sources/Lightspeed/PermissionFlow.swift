@@ -1,13 +1,13 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
-import IOKit.hid
 import Observation
 import SwiftUI
 
-// One-shot "grant everything tonight" flow. Opened by `--request-permissions` or the menu bar
-// item "Grant Permissions…". Requests one permission at a time, in order, and moves on when
-// the status flips. Polls every 0.5 s. Logs status transitions (status only) to the unified log.
+// The setup window. Opens on first launch, from `--request-permissions`, and from the menu bar
+// item "Set Up Primitive…". Goes through the permissions and the Chrome helper one step at a
+// time, in order, and moves on when a step's status flips. Polls every 0.5 s. Logs status
+// transitions (status only) to the unified log.
 
 enum PermissionStatus: String, Sendable {
     case granted = "Granted"
@@ -24,11 +24,12 @@ enum PermissionStatus: String, Sendable {
 enum PermissionKind: Int, CaseIterable, Sendable {
     case accessibility
     case automationChrome
-    case automationSystemEvents
     case appDataChrome
+    /// Not a permission: the Chrome helper extension, done once it connects.
+    case chromeHelper
+    case automationSystemEvents
     case appDataClaude
     case screenRecording
-    case inputMonitoring
 
     var title: String {
         switch self {
@@ -36,9 +37,9 @@ enum PermissionKind: Int, CaseIterable, Sendable {
         case .automationChrome: "Automation → Google Chrome"
         case .automationSystemEvents: "Automation → System Events"
         case .appDataChrome: "Data from other apps → Chrome"
+        case .chromeHelper: "Add the Chrome helper"
         case .appDataClaude: "Data from other apps → Claude"
         case .screenRecording: "Screen Recording"
-        case .inputMonitoring: "Input Monitoring"
         }
     }
 
@@ -48,9 +49,9 @@ enum PermissionKind: Int, CaseIterable, Sendable {
         case .automationChrome: "List and switch Chrome tabs."
         case .automationSystemEvents: "Read window and process details."
         case .appDataChrome: "Read Chrome's profile list."
+        case .chromeHelper: "Tabs, history and bookmarks from every Chrome profile."
         case .appDataClaude: "Read Claude's session list."
-        case .screenRecording: "Window titles on other Spaces, thumbnails later."
-        case .inputMonitoring: "Optional: a stronger ⌘Space hook later."
+        case .screenRecording: "Window titles on other Spaces."
         }
     }
 
@@ -65,9 +66,8 @@ enum PermissionKind: Int, CaseIterable, Sendable {
             switch self {
             case .accessibility: "Privacy_Accessibility"
             case .automationChrome, .automationSystemEvents: "Privacy_Automation"
-            case .appDataChrome, .appDataClaude: ""
+            case .appDataChrome, .appDataClaude, .chromeHelper: ""
             case .screenRecording: "Privacy_ScreenCapture"
-            case .inputMonitoring: "Privacy_ListenEvent"
             }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
     }
@@ -102,7 +102,8 @@ enum PermissionKind: Int, CaseIterable, Sendable {
 
 /// Status probes. None of `status(...)` prompts; only `request(...)` does.
 enum PermissionProbe {
-    private static let attemptedKey = "permissions.appDataAttempted"
+    /// The steps asked once already, by case name (the case order changed in 0.1.3).
+    private static let attemptedKey = "permissions.appDataAttemptedNames"
 
     static func status(_ kind: PermissionKind) -> PermissionStatus {
         switch kind {
@@ -125,12 +126,11 @@ enum PermissionProbe {
             return readData(kind)
         case .screenRecording:
             return CGPreflightScreenCaptureAccess() ? .granted : .denied
-        case .inputMonitoring:
-            switch IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) {
-            case kIOHIDAccessTypeGranted: return .granted
-            case kIOHIDAccessTypeDenied: return .denied
-            default: return .notDetermined
+        case .chromeHelper:
+            guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") != nil else {
+                return .notInstalled
             }
+            return (Composition.chromeSource?.isConnected ?? false) ? .granted : .notDetermined
         }
     }
 
@@ -155,20 +155,21 @@ enum PermissionProbe {
             return s == .appNotRunning ? (error == nil ? .granted : .denied) : s
         case .appDataChrome, .appDataClaude:
             var set = Set(UserDefaults.standard.stringArray(forKey: attemptedKey) ?? [])
-            set.insert(String(kind.rawValue))
+            set.insert("\(kind)")
             UserDefaults.standard.set(Array(set), forKey: attemptedKey)
             return readData(kind)
         case .screenRecording:
             if CGRequestScreenCaptureAccess() { return .granted }
             // The grant usually only takes effect after a relaunch.
             return .relaunchNeeded
-        case .inputMonitoring:
-            return IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) ? .granted : status(kind)
+        case .chromeHelper:
+            // Handled on the main actor by PermissionFlow.request (it opens a web page).
+            return status(kind)
         }
     }
 
     private static func attempted(_ kind: PermissionKind) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: attemptedKey) ?? []).contains(String(kind.rawValue))
+        (UserDefaults.standard.stringArray(forKey: attemptedKey) ?? []).contains("\(kind)")
     }
 
     /// Chrome: open Local State and read one byte. Claude: list the directory.
@@ -199,7 +200,7 @@ final class PermissionFlow {
     /// The step being asked right now; nil when finished.
     private(set) var current: PermissionKind? = PermissionKind.allCases.first
     private(set) var inFlight: PermissionKind?
-    private var requested: Set<PermissionKind> = []
+    private(set) var requested: Set<PermissionKind> = []
     private var skipped: Set<PermissionKind> = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private let queue = DispatchQueue(label: "com.useprimitive.permissions")
@@ -229,6 +230,13 @@ final class PermissionFlow {
     /// Ask for `kind` now (the row's button, or the automatic step).
     func request(_ kind: PermissionKind) {
         guard inFlight == nil else { return }
+        if kind == .chromeHelper {
+            // Opens the store page; the step finishes when the helper connects.
+            requested.insert(kind)
+            Log.notice("permissions flow: opening the Chrome helper's store page")
+            ChromeIntegration.openStoreListing()
+            return
+        }
         inFlight = kind
         requested.insert(kind)
         Log.notice("permissions flow: requesting \(kind.title)")
@@ -299,13 +307,16 @@ final class PermissionFlow {
             let s = statuses[c] ?? .notDetermined
             let answered = requested.contains(c) && c.advancesOnDenied && s == .denied
             if s.isDone || answered || skipped.contains(c) {
+                // The setup asked about the helper, so the separate one-time offer isn't needed.
+                if c == .chromeHelper { UserDefaults.standard.set(true, forKey: AppDelegate.chromeHelperOfferedKey) }
                 current = PermissionKind(rawValue: c.rawValue + 1)
             } else {
                 break
             }
         }
         if let c = current {
-            if !requested.contains(c), statuses[c] != nil { request(c) }
+            // The helper step waits for a click: opening Chrome by itself would be a surprise.
+            if !requested.contains(c), statuses[c] != nil, c != .chromeHelper { request(c) }
         } else if !loggedDone {
             loggedDone = true
             Log.notice("permissions flow: all set")
@@ -320,16 +331,16 @@ struct PermissionFlowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: flow.allSet ? "checkmark.seal.fill" : "lock.shield")
-                    .font(.system(size: 26))
-                    .foregroundStyle(flow.allSet ? Color.green : Color.accentColor)
+            HStack(spacing: 12) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(flow.allSet ? "All set" : "Primitive permissions").font(.title2.weight(.semibold))
+                    Text(flow.allSet ? "You're set up" : "Set up Primitive").font(.title2.weight(.semibold))
                     Text(flow.allSet
-                         ? "Everything is answered. You can close this window."
-                         : "Answer each macOS prompt as it appears. Primitive moves to the next one by itself.")
+                         ? "Next, a quick tour of the keys."
+                         : "Answer each macOS prompt as it appears, and Primitive moves to the next step by itself.")
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             VStack(spacing: 0) {
@@ -341,10 +352,11 @@ struct PermissionFlowView: View {
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
             HStack {
                 if !flow.allSet {
-                    Button("Skip This One", action: flow.skip).disabled(flow.inFlight != nil)
+                    Button("Skip This Step", action: flow.skip).disabled(flow.inFlight != nil)
                 }
                 Spacer()
-                Button(flow.allSet ? "Done" : "Close", action: close).keyboardShortcut(flow.allSet ? .defaultAction : .cancelAction)
+                Button(flow.allSet ? "Continue" : "Close", action: close)
+                    .keyboardShortcut(flow.allSet ? .defaultAction : .cancelAction)
             }
         }
         .padding(20)
@@ -358,20 +370,39 @@ struct PermissionFlowView: View {
             Circle().fill(color(s)).frame(width: 9, height: 9)
             VStack(alignment: .leading, spacing: 1) {
                 Text("\(kind.rawValue + 1). \(kind.title)").fontWeight(isCurrent ? .semibold : .regular)
-                Text("\(s.rawValue) · \(kind.why)").font(.caption).foregroundStyle(.secondary)
+                Text("\(label(kind, s)) · \(kind.why)").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if s == .relaunchNeeded {
-                Button("Relaunch", action: flow.relaunch)
-            } else if !s.isDone {
-                Button("Request") { flow.request(kind) }.disabled(flow.inFlight != nil)
-            }
-            if !s.isDone {
-                Button("Open Settings") { NSWorkspace.shared.open(kind.settingsURL) }
+            if kind == .chromeHelper {
+                if !s.isDone {
+                    Button("Open Chrome Web Store") { flow.request(.chromeHelper) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(isCurrent ? Color.primitiveOrange : .gray)
+                }
+            } else {
+                if s == .relaunchNeeded {
+                    Button("Relaunch", action: flow.relaunch)
+                } else if !s.isDone {
+                    Button("Request") { flow.request(kind) }.disabled(flow.inFlight != nil)
+                }
+                if !s.isDone {
+                    Button("Open Settings") { NSWorkspace.shared.open(kind.settingsURL) }
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(isCurrent ? Color.accentColor.opacity(0.08) : .clear)
+        .background(isCurrent ? Color.primitiveOrange.opacity(0.08) : .clear)
+    }
+
+    private func label(_ kind: PermissionKind, _ s: PermissionStatus) -> String {
+        guard kind == .chromeHelper else { return s.rawValue }
+        switch s {
+        case .granted: return "Connected"
+        case .notInstalled: return "Chrome not installed"
+        default:
+            return flow.requested.contains(.chromeHelper)
+                ? "Click Add to Chrome on the store page" : "Not added yet"
+        }
     }
 
     private func color(_ s: PermissionStatus) -> Color {
@@ -385,12 +416,19 @@ struct PermissionFlowView: View {
     }
 }
 
+extension Color {
+    /// The site's international orange, the icon's color.
+    static let primitiveOrange = Color(red: 0xF0 / 255, green: 0x4A / 255, blue: 0)
+}
+
 /// A normal titled window. The app turns `.regular` while it is open so it can be front and
 /// receive the prompts' focus, then returns to `.accessory`.
 @MainActor
 final class PermissionWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var flow: PermissionFlow?
+    /// Runs after the window closes, however it closed.
+    var onClose: (() -> Void)?
 
     var isOpen: Bool { window != nil }
 
@@ -405,7 +443,7 @@ final class PermissionWindowController: NSObject, NSWindowDelegate {
         let w = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 480),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        w.title = "Primitive Permissions"
+        w.title = "Set Up Primitive"
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: PermissionFlowView(flow: flow, close: { [weak w] in w?.close() }))
         w.delegate = self
@@ -422,5 +460,6 @@ final class PermissionWindowController: NSObject, NSWindowDelegate {
         flow = nil
         window = nil
         NSApp.setActivationPolicy(.accessory)
+        if let onClose { DispatchQueue.main.async(execute: onClose) }
     }
 }

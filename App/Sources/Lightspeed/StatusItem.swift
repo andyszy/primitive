@@ -5,8 +5,7 @@ import LightspeedAppLogic
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    /// Shown only while Accessibility, the one permission Primitive needs, is missing.
-    private let grantItem = NSMenuItem(title: "Grant Permissions…", action: #selector(grantPermissions), keyEquivalent: "")
+    private let grantItem = NSMenuItem(title: "Set Up Primitive…", action: #selector(grantPermissions), keyEquivalent: "")
     private let chromeItem = NSMenuItem(title: "Chrome", action: nil, keyEquivalent: "")
     private let onShow: () -> Void
     private let onSettings: () -> Void
@@ -47,7 +46,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        grantItem.isHidden = Permissions.accessibility == .granted
         if let chrome = ChromeIntegration.source, chrome.isConnected {
             let n = chrome.connectedProfiles.count
             chromeItem.title = "Chrome: connected (\(n) profile\(n == 1 ? "" : "s"))"

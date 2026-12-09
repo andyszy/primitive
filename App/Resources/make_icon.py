@@ -9,14 +9,15 @@ The glyph is drawn from geometric strokes (not typeset), with a signed-distance 
 Python's standard library, so every size is rendered natively with clean antialiasing and small
 sizes get slightly heavier strokes. `sips` isn't needed; `iconutil` packs the .icns.
 
-    python3 App/Resources/make_icon.py [A|B|C|D]   # build AppIcon.icns, Chrome icons, menu bar icons
+    python3 App/Resources/make_icon.py [A|B|C|D|E]  # build (E by default) AppIcon.icns, Chrome icons, menu bar icons
     python3 App/Resources/make_icon.py --sheet     # variants/*.png and icon-variants.png
 
 Variants:
-    A  white aleph on the Primitive blue gradient (matches the Chrome helper)
+    A  white aleph on the Primitive blue gradient
     B  dark ink aleph pressed into warm limestone
     C  cream aleph on terracotta, an ancient pigment palette
     D  cream aleph on a graphite keycap: a launcher you drive from the keyboard
+    E  white aleph on international orange, the site's color (the shipping icon)
 """
 import math
 import os
@@ -500,7 +501,7 @@ def main():
     if "--sheet" in args:
         build_sheet()
         return
-    key = (args[0] if args else "A").upper()
+    key = (args[0] if args else "E").upper()
     if key not in VARIANTS:
         sys.exit(f"unknown variant {key!r}; choose from {', '.join(sorted(VARIANTS))}")
     build_icns(key, os.path.join(HERE, "AppIcon.icns"))
