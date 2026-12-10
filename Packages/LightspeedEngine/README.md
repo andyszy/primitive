@@ -53,8 +53,9 @@ sentences or the code is wrong.
     counts as mail.google.com), then other open tabs whose title or address matches the text, five
     tabs at most. The Web scope has no tabs, so there the "Open …" row stays first.
 12. Any non-empty query ends with two rows: "Ask Claude: …" (opening
-    `claude://claude.ai/new?q=…`) and then "Search Google for …". The query is percent-encoded in
-    both, so `&`, `#` and spaces arrive intact.
+    `claude://claude.ai/new?q=…`) and then "Search Google for …". Summoned over Chrome (⌘L, ⌘T) the
+    two swap, so Google comes first. The query is percent-encoded in both, so `&`, `#` and spaces
+    arrive intact.
 13. Summoned over Chrome's address bar with the text still equal to the tab's URL, the list is the
     usual recents with "Reload this tab" added first and selected, so Enter stays in Chrome. Once you
     edit the text it is an ordinary query, and pages open in the current tab.

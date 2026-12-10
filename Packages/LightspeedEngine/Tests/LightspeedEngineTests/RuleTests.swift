@@ -237,6 +237,17 @@ import Testing
         #expect(r.counts.values.allSatisfy { $0 == 0 })
         #expect(run("   ", Snapshot.empty).rows.isEmpty)
     }
+
+    @Test func chromeModesPutGoogleBeforeClaude() {
+        let tab = URL(string: "https://example.com/page")
+        for mode in [SummonMode.chromeAddressBar(currentURL: tab), .chromeNewTab] {
+            let r = run("zzqx new words", Snapshot.empty, mode: mode)
+            #expect(r.rows.map(\.verb) == [Verb.searchGoogle, .askClaude])
+            #expect(r.selectedRow?.verb == Verb.searchGoogle)
+        }
+        // The global hotkey keeps Claude first.
+        #expect(run("zzqx new words", Snapshot.empty).rows.first?.verb == Verb.askClaude)
+    }
 }
 
 // MARK: - Rule 6: Chrome modes

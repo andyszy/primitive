@@ -240,9 +240,15 @@ private func matches(_ query: Query, text: String, _ q: PreparedQuery, _ index: 
         rows.append(ResultRow(item: item, tier: tier, titleMatchRanges: ranges(hl ?? [], in: item.title), verb: verb(for: item, mode)))
     }
 
-    // 5. Always last for any non-empty query (rule 5).
-    rows.append(askClaudeRow(text))
-    rows.append(googleRow(text, mode: mode))
+    // 5. Always last for any non-empty query (rule 5). Over Chrome, Google comes first, so new text
+    //    typed after ⌘L or ⌘T searches the web; elsewhere Claude does.
+    if mode.isChrome {
+        rows.append(googleRow(text, mode: mode))
+        rows.append(askClaudeRow(text))
+    } else {
+        rows.append(askClaudeRow(text))
+        rows.append(googleRow(text, mode: mode))
+    }
     return Results(rows: rows, counts: counts, selectedIndex: 0)
 }
 
