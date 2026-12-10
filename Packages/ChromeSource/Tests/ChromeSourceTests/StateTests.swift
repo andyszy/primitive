@@ -133,6 +133,14 @@ import Testing
         #expect(history.map(\.detail) == ["https://x.sharepoint.com/doc?id=1&web=1", "https://other.example.com/deck"])
     }
 
+    @Test func workspaceMailIsFoundAsGmail() {
+        var s = twoProfiles()
+        s.apply(Fx.history("work", [("Inbox - Example School Mail", "https://mail.google.com/mail/u/1/#inbox", 300)]), connection: 10)
+        let mail = ChromeItemMapper.items(from: s).filter { $0.url?.host() == "mail.google.com" }
+        #expect(!mail.isEmpty && mail.allSatisfy { $0.keywords.contains("gmail") })
+        #expect(ChromeItemMapper.siteAliases(URL(string: "https://docs.google.com/")).isEmpty)
+    }
+
     @Test func visitCountsAreSummedOverProfilesAndCarriedByTabs() {
         var s = twoProfiles()
         s.apply(

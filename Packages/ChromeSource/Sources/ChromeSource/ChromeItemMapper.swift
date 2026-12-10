@@ -70,6 +70,7 @@ public enum ChromeItemMapper {
         // The profile's label (its Google account, unless the user named it) is searchable
         // when it is shown, so "gmail tradewinds" finds that profile's Gmail.
         if let badge { keywords.append(badge) }
+        keywords += siteAliases(url)
         return Item(
             id: ItemID(source: .chrome, key: "\(profile.id):\(t.tabId)"),
             kind: .tab,
@@ -94,12 +95,21 @@ public enum ChromeItemMapper {
             title: t.title.isEmpty ? t.url : t.title,
             subtitle: url?.host(),
             detail: t.url,
-            keywords: t.isActive ? ["active"] : [],
+            keywords: (t.isActive ? ["active"] : []) + siteAliases(url),
             url: url,
             isOpen: true,
             icon: url.map { .favicon(pageURL: $0) } ?? .bundleID(bundleID),
             bundleID: bundleID
         )
+    }
+
+    /// Names people call a site that may appear nowhere in its address or title. Google Workspace
+    /// mail is titled "<Organization> Mail", yet everyone calls it Gmail.
+    public static func siteAliases(_ url: URL?) -> [String] {
+        switch url?.host()?.lowercased() {
+        case "mail.google.com": ["gmail"]
+        default: []
+        }
     }
 
     /// "host + title", for telling that two URLs are the same page to the user: SharePoint, Google
@@ -151,6 +161,7 @@ public enum ChromeItemMapper {
                 title: h.title.isEmpty ? h.url : h.title,
                 subtitle: url.host(),
                 detail: h.url,
+                keywords: siteAliases(url),
                 url: url,
                 lastUsed: h.lastVisitTime.map { Date(timeIntervalSince1970: $0 / 1000) },
                 isOpen: false,
@@ -176,6 +187,7 @@ public enum ChromeItemMapper {
                         title: b.title.isEmpty ? b.url : b.title,
                         subtitle: url.host(),
                         detail: b.url,
+                        keywords: siteAliases(url),
                         url: url,
                         isOpen: false,
                         icon: .favicon(pageURL: url),
