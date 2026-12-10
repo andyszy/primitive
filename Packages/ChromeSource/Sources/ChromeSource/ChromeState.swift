@@ -93,6 +93,18 @@ public struct ChromeState: Sendable, Equatable {
 
     public var mostRecentProfile: ChromeProfileState? { connectedProfiles.first }
 
+    /// The connected profile a history page belongs to: the one that visited it last.
+    public func profile(forHistoryURL url: String) -> ChromeProfileState? {
+        connectedProfiles
+            .compactMap { p in p.history.first { $0.url == url }.map { (p, $0.lastVisitTime ?? 0) } }
+            .max { $0.1 < $1.1 }?.0
+    }
+
+    /// The connected profile a bookmark belongs to (the most recently focused, if several).
+    public func profile(forBookmarkURL url: String) -> ChromeProfileState? {
+        connectedProfiles.first { p in p.bookmarks.contains { $0.url == url } }
+    }
+
     /// The active tab of the focused (else last focused normal) window of the most recently
     /// focused profile.
     public func currentTab() -> (profile: ChromeProfileState, tab: ChromeTab)? {

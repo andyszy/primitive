@@ -171,11 +171,8 @@ final class FaviconLoader: @unchecked Sendable {
         return URLSession(configuration: c)
     }()
 
-    /// Cache key: the page's host (one icon per site).
-    static func key(for item: Item) -> String? {
-        guard let host = item.url?.host()?.lowercased(), !host.isEmpty else { return nil }
-        return host
-    }
+    /// Cache key: the page's host (one icon per site), with Google's editors told apart.
+    static func key(for item: Item) -> String? { SiteIcon.key(for: item.url) }
 
     func cached(_ item: Item) -> NSImage? {
         guard let k = Self.key(for: item) else { return nil }
@@ -187,6 +184,7 @@ final class FaviconLoader: @unchecked Sendable {
         guard let k = Self.key(for: item) else { return nil }
         if let hit = memory.object(forKey: k as NSString) { return hit }
         let file = directory.appendingPathComponent(Self.fileName(k))
+        let faviconURL = SiteIcon.knownIconURL(for: item.url) ?? faviconURL
         let claimed: Bool = lock.withLock { inFlight.insert(k).inserted }
         guard claimed else { return nil }
         defer { lock.withLock { _ = inFlight.remove(k) } }

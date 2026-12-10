@@ -60,6 +60,20 @@ private func row(_ i: Item, _ verb: Verb = .switchTo) -> ResultRow {
     }
 }
 
+@Suite struct SiteIconTests {
+    @Test func googleEditorsGetTheirOwnIcons() {
+        let slides = URL(string: "https://docs.google.com/presentation/d/abc/edit?slide=id.x#slide=id.x")
+        let doc = URL(string: "https://docs.google.com/document/d/abc/edit")
+        #expect(SiteIcon.key(for: slides) == "docs.google.com/presentation")
+        #expect(SiteIcon.key(for: doc) == "docs.google.com/document")
+        #expect(SiteIcon.knownIconURL(for: slides)?.path().contains("presentations") == true)
+        // Anything else on that host, and every other site, is one icon per host.
+        #expect(SiteIcon.key(for: URL(string: "https://docs.google.com/")) == "docs.google.com")
+        #expect(SiteIcon.key(for: URL(string: "https://Example.com/presentation/x")) == "example.com")
+        #expect(SiteIcon.knownIconURL(for: URL(string: "https://example.com/presentation/x")) == nil)
+    }
+}
+
 @Suite struct RecentsDedupeTests {
     let xcodeWindow = item(.windows, "1:1", .window, bundleID: "com.apple.dt.Xcode")
     let xcodeApp = item(.apps, "xcode", .app, bundleID: "com.apple.dt.Xcode")

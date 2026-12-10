@@ -455,8 +455,9 @@ public final class ChromeSource: Source {
             }
         }
 
-        func openTab(_ url: URL, active: Bool) async throws {
-            if let p = state.mostRecentProfile, let c = p.connection {
+        /// `profile`: the profile to open it in; nil means the most recently focused.
+        func openTab(_ url: URL, active: Bool, profile: ChromeProfileState? = nil) async throws {
+            if let p = profile ?? state.mostRecentProfile, let c = p.connection {
                 _ = try await send(.openTab(url: url.absoluteString, active: active), connection: c)
                 if active { await ChromeSource.activateChrome() }
             } else {
@@ -477,7 +478,9 @@ public final class ChromeSource: Source {
             case .history(let s), .bookmark(let s):
                 guard action == .activate else { throw SourceError.unsupported(action) }
                 guard let url = URL(string: s) else { throw SourceError.itemNotFound(item.id) }
-                try await openTab(url, active: true)
+                // Open it in the profile it came from, so it is signed in to the same account.
+                let home = ref == .history(url: s) ? state.profile(forHistoryURL: s) : state.profile(forBookmarkURL: s)
+                try await openTab(url, active: true, profile: home)
 
             case .appleScript(let windowId, let index):
                 switch action {

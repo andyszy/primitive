@@ -230,6 +230,39 @@ func eventually(_ seconds: Double = 5, _ condition: () async -> Bool) async -> B
         await source.stop()
     }
 
+    @Test func historyAndBookmarksOpenInTheProfileTheyCameFrom() async throws {
+        let path = tempSocketPath()
+        defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
+        let source = makeSource(path)
+        await source.start()
+        let work = FakeChrome(socketPath: path)
+        let home = FakeChrome(socketPath: path)
+        try work.send(FakeChrome.snapshot("w", label: "Work", tabs: [(1, "W", "https://w.test/")]))
+        try work.send([
+            "type": "history", "profileInstanceId": "w",
+            "items": [["title": "Deck", "url": "https://deck.test/", "lastVisitTime": 5.0]],
+        ])
+        try work.send(["type": "bookmarks", "profileInstanceId": "w", "items": [["title": "BM", "url": "https://bm.test/"]]])
+        // Home is the profile in front, so it would get the tab if the page's own profile were ignored.
+        var front = FakeChrome.snapshot("h", label: "Home", tabs: [(1, "H", "https://h.test/")])
+        front["lastFocusedAt"] = 9_999_999_999_999.0
+        try home.send(front)
+        #expect(await eventually { source.connectedProfiles.first?.label == "Home" && source.connectedProfiles.count == 2 })
+        #expect(await eventually { source.connectedProfiles.contains { $0.label == "Work" && $0.historyCount == 1 && $0.bookmarkCount == 1 } })
+
+        for key in ["h:https://deck.test/", "b:https://bm.test/"] {
+            let item = Item(id: ItemID(source: .chrome, key: key), kind: key.hasPrefix("h") ? .history : .bookmark, title: "x")
+            let opened = Task { try await source.perform(.activate, on: item) }
+            let command = try #require(await work.next { $0["type"] as? String == "command" })
+            #expect(command["name"] as? String == "openTab" && command["url"] as? String == String(key.dropFirst(2)))
+            try work.send(["type": "reply", "id": command["id"] as Any, "ok": true])
+            try await opened.value
+        }
+        #expect(await home.next(within: 0.3) { $0["type"] as? String == "command" } == nil)
+        #expect(work.quit() && home.quit())
+        await source.stop()
+    }
+
     @Test func refusesToStealALiveSocket() async throws {
         let path = tempSocketPath()
         defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
