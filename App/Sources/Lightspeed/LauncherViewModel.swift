@@ -177,6 +177,8 @@ final class LauncherViewModel {
             in: snapshot)
         if empty, scope == .all, !preset.isNewSession {
             result = RecentsDedupe.apply(result, hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
+        } else if !empty, scope == .all, !preset.isNewSession {
+            result = RecentsDedupe.applyToSearch(result, hasTabs: registry.hasTabs, hasSessions: registry.hasSessions)
         }
         if case .claudeNewSession(let folder) = preset, scope == .all {
             result = ClaudeModes.newSessionResults(result, text: query, folder: folder)

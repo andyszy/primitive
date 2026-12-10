@@ -100,4 +100,11 @@ private func row(_ i: Item, _ verb: Verb = .switchTo) -> ResultRow {
         let out = RecentsDedupe.apply(r, hasTabs: false, hasSessions: false)
         #expect(out.selectedRow?.item.id == safariApp.id)
     }
+
+    @Test func searchHidesChromeAndClaudeWindowsButKeepsApps() {
+        let r = Results(rows: [row(chromeWindow), row(chromeApp), row(claudeWindow), row(xcodeWindow)], counts: [:], selectedIndex: 0)
+        #expect(ids(RecentsDedupe.applyToSearch(r, hasTabs: true, hasSessions: false)) == ["chrome", "3:3", "1:1"])
+        #expect(ids(RecentsDedupe.applyToSearch(r, hasTabs: true, hasSessions: true)) == ["chrome", "1:1"])
+        #expect(ids(RecentsDedupe.applyToSearch(r, hasTabs: false, hasSessions: false)).count == 4)
+    }
 }

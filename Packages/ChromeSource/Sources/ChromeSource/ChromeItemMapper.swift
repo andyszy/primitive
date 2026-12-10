@@ -20,12 +20,14 @@ public enum ChromeItemMapper {
         let counts = visitCounts(state: state)
         var items: [Item] = []
         var openURLs = Set<String>()
+        var openPages = Set<String>()
         if connected.isEmpty {
             for t in appleScriptTabs {
                 var it = item(for: t)
                 (it.visitCount, it.typedCount) = counts[t.url].map { ($0.visits, $0.typed) } ?? (nil, nil)
                 items.append(it)
                 openURLs.insert(t.url)
+                if let k = pageKey(url: t.url, title: t.title) { openPages.insert(k) }
             }
         } else {
             let showBadge = connected.count > 1
@@ -37,10 +39,11 @@ public enum ChromeItemMapper {
                     (it.visitCount, it.typedCount) = counts[t.url].map { ($0.visits, $0.typed) } ?? (nil, nil)
                     items.append(it)
                     openURLs.insert(t.url)
+                    if let k = pageKey(url: t.url, title: t.title) { openPages.insert(k) }
                 }
             }
         }
-        items += historyItems(state: state, excluding: openURLs, counts: counts)
+        items += historyItems(state: state, excluding: openURLs, openPages: openPages, counts: counts)
         items += bookmarkItems(state: state)
         return items
     }
@@ -99,23 +102,48 @@ public enum ChromeItemMapper {
         )
     }
 
-    /// History from every profile, one row per URL (newest visit wins), newest first, without
-    /// URLs that are open in a tab, at most `historyCap`.
+    /// "host + title", for telling that two URLs are the same page to the user: SharePoint, Google
+    /// Docs and the like reach one document through many URLs that differ only in query strings.
+    /// Nil when the page has no title of its own.
+    public static func pageKey(url: String, title: String) -> String? {
+        let t = title.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t != url, let host = URL(string: url)?.host()?.lowercased() else { return nil }
+        return host + "\u{0}" + t
+    }
+
+    /// History from every profile, one row per page (newest visit wins), newest first, at most
+    /// `historyCap`. A page is a URL, and URLs on one site with the same title count as one page.
+    /// Pages open in a tab (by URL or by host and title) are left out.
     public static func historyItems(
-        state: ChromeState, excluding openURLs: Set<String>, counts: [String: (visits: Int, typed: Int)]? = nil
+        state: ChromeState, excluding openURLs: Set<String>, openPages: Set<String> = [],
+        counts: [String: (visits: Int, typed: Int)]? = nil
     ) -> [Item] {
         let counts = counts ?? visitCounts(state: state)
-        var best: [String: ChromeHistoryEntry] = [:]
+        // One entry per URL first (newest visit wins), then one per page.
+        var byURL: [String: ChromeHistoryEntry] = [:]
         for p in state.profiles.values {
             for h in p.history where !openURLs.contains(h.url) {
-                if let have = best[h.url], (have.lastVisitTime ?? 0) >= (h.lastVisitTime ?? 0) { continue }
-                best[h.url] = h
+                if let have = byURL[h.url], (have.lastVisitTime ?? 0) >= (h.lastVisitTime ?? 0) { continue }
+                byURL[h.url] = h
             }
         }
-        let sorted = best.values.sorted {
-            (($0.lastVisitTime ?? 0), $1.url) > (($1.lastVisitTime ?? 0), $0.url)
+        var best: [String: ChromeHistoryEntry] = [:]
+        var pageCounts: [String: (visits: Int, typed: Int)] = [:]
+        for h in byURL.values {
+            let page = pageKey(url: h.url, title: h.title)
+            if let page, openPages.contains(page) { continue }
+            let key = page ?? "url:" + h.url
+            if let c = counts[h.url] {
+                let have = pageCounts[key] ?? (0, 0)
+                pageCounts[key] = (have.visits + c.visits, have.typed + c.typed)
+            }
+            if let have = best[key], ((have.lastVisitTime ?? 0), h.url) >= ((h.lastVisitTime ?? 0), have.url) { continue }
+            best[key] = h
         }
-        return sorted.prefix(historyCap).compactMap { h in
+        let sorted = best.sorted {
+            (($0.value.lastVisitTime ?? 0), $1.value.url) > (($1.value.lastVisitTime ?? 0), $0.value.url)
+        }
+        return sorted.prefix(historyCap).compactMap { key, h in
             guard let url = URL(string: h.url) else { return nil }
             return Item(
                 id: ItemID(source: .chrome, key: "h:\(h.url)"),
@@ -128,8 +156,8 @@ public enum ChromeItemMapper {
                 isOpen: false,
                 icon: .favicon(pageURL: url),
                 bundleID: bundleID,
-                visitCount: counts[h.url]?.visits,
-                typedCount: counts[h.url]?.typed
+                visitCount: pageCounts[key]?.visits,
+                typedCount: pageCounts[key]?.typed
             )
         }
     }

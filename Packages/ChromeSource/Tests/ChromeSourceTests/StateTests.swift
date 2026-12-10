@@ -117,6 +117,22 @@ import Testing
         #expect(history[0].lastUsed == Date(timeIntervalSince1970: 0.9))
     }
 
+    @Test func historyCollapsesSameTitleOnOneSite() {
+        var s = twoProfiles()
+        s.apply(
+            Fx.history(
+                "work",
+                [
+                    ("Deck.pptx", "https://x.sharepoint.com/doc?id=1&action=edit", 300),
+                    ("Deck.pptx", "https://x.sharepoint.com/doc?id=1&web=1", 700),
+                    ("Deck.pptx", "https://other.example.com/deck", 200),  // another site: kept
+                    ("Docs", "https://docs.example.com/a?x=1", 800),  // same page as an open tab: dropped
+                ]), connection: 10)
+        s.apply(Fx.history("home", [("Deck.pptx", "https://x.sharepoint.com/doc?id=1", 100)]), connection: 11)
+        let history = ChromeItemMapper.items(from: s).filter { $0.kind == .history }
+        #expect(history.map(\.detail) == ["https://x.sharepoint.com/doc?id=1&web=1", "https://other.example.com/deck"])
+    }
+
     @Test func visitCountsAreSummedOverProfilesAndCarriedByTabs() {
         var s = twoProfiles()
         s.apply(

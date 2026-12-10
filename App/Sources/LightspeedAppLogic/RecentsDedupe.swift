@@ -36,6 +36,23 @@ public enum RecentsDedupe {
             return true
         }
 
+        return filter(results, keep: keep)
+    }
+
+    /// For a typed query (All scope): hide Chrome and Claude window rows when tabs or sessions
+    /// exist, because a Chrome window's title is just its active tab's title, so the same page
+    /// would show twice. App rows stay, so "chrome" still finds the app.
+    public static func applyToSearch(_ results: Results, hasTabs: Bool, hasSessions: Bool) -> Results {
+        let hiddenWindowApps: Set<String> = Set(
+            [hasTabs ? chromeBundleID : nil, hasSessions ? claudeBundleID : nil].compactMap { $0 })
+        guard !hiddenWindowApps.isEmpty else { return results }
+        return filter(results) { item in
+            !(item.kind == .window && item.bundleID.map(hiddenWindowApps.contains) == true)
+        }
+    }
+
+    private static func filter(_ results: Results, keep: (Item) -> Bool) -> Results {
+        let rows = results.rows
         var out = results
         out.rows = rows.filter { keep($0.item) }
         // Keep the engine's chosen row selected if it survived; otherwise keep the position.
